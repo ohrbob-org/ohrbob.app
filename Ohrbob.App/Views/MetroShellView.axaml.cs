@@ -505,7 +505,10 @@ public partial class MetroShellView : UserControl
 
     private void OnProfileMenuActionClick(object? sender, RoutedEventArgs e)
     {
-        ProfileMenuButton.Flyout?.Hide();
+        // Hiding the flyout synchronously detaches the menu button before
+        // Button.OnClick runs its Command, so the action silently does nothing.
+        // Close the menu after the click has been handled instead.
+        Dispatcher.UIThread.Post(() => ProfileMenuButton.Flyout?.Hide());
     }
 
     private void OnStationTileClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

@@ -1,6 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -775,6 +779,37 @@ public class MetroShellLayoutTests
         window.Close();
     }
 
+    private sealed class WebUriHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            var body = path.EndsWith("/weburi") ? "{\"uri\":\"https://ohrbob.org\"}" : "{}";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private static MainViewModel CreateProfileMenuViewModel(RecordingUriLauncher launcher)
+    {
+        var configPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        var offlinePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "offline.json");
+        var config = new ConfigService(configPath);
+        var vm = new MainViewModel(
+            config,
+            new OhrbobClient(config, new WebUriHandler()),
+            launcher,
+            new TestAudioPlayer(),
+            action => action(),
+            null,
+            new OfflineStateService(offlinePath));
+        config.Save("https://example.com", "token");
+        vm.IsConnected = true;
+        return vm;
+    }
+
     private static MainViewModel CreateEmptyViewModel()
     {
         var configPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
@@ -876,6 +911,38 @@ public class MetroShellLayoutTests
         Dispatcher.UIThread.RunJobs();
         Assert.That(flyout.IsOpen, Is.False, "choosing a menu action closes the overlay");
 
+        window.Close();
+    }
+
+    [AvaloniaTest]
+    public void ProfileMenu_ManageClick_LaunchesProfilesPage()
+    {
+        var launcher = new RecordingUriLauncher();
+        var vm = CreateProfileMenuViewModel(launcher);
+        var view = new MetroShellView { DataContext = vm };
+        var window = new Window { Width = 900, Height = 700, Content = view };
+        window.Show();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var trigger = view.FindControl<Button>("ProfileMenuButton")!;
+        var flyout = (Flyout)trigger.Flyout!;
+        flyout.ShowAt(trigger);
+        Dispatcher.UIThread.RunJobs();
+
+        var content = (Control)flyout.Content!;
+        var manage = content.GetVisualDescendants().OfType<Button>()
+            .Single(button => Equals(button.Content, "manage"));
+        var point = manage.TranslatePoint(
+            new Point(manage.Bounds.Width / 2, manage.Bounds.Height / 2), window)!.Value;
+
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.That(flyout.IsOpen, Is.False, "choosing the action closes the menu");
+        Assert.That(launcher.Last?.ToString(), Is.EqualTo("https://ohrbob.org/Profiles"),
+            "manage must open the web profiles page, not silently do nothing");
         window.Close();
     }
 

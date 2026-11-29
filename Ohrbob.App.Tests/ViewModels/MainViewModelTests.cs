@@ -582,6 +582,7 @@ public class MainViewModelTests
             }
 
             if (path.EndsWith("/stream/status")) return Json(StatusJson, HttpStatusCode.OK);
+            if (path.EndsWith("/weburi")) return Json("{\"uri\":\"https://ohrbob.org\"}", HttpStatusCode.OK);
             return Json("{}", HttpStatusCode.OK);
         }
 
@@ -662,6 +663,27 @@ public class MainViewModelTests
         Assert.That(vm.ConnectionErrorMessage, Does.Contain("reconnect").IgnoreCase);
         Assert.That(vm.IsReconnectSuggested, Is.True);
         Assert.That(vm.HasConnectionError, Is.True);
+    }
+
+    [Test]
+    public async Task ManageProfile_OpensTheProfilesPageOnTheServerWebUri()
+    {
+        var handler = new StatusShapeHandler
+        {
+            StationsJson = "[{\"station\":{\"id\":\"s1\",\"name\":\"Station One\"},\"feeds\":[]}]",
+            StatusJson = "{\"stationId\":\"s1\",\"profileName\":\"Kai\"}"
+        };
+        var config = new ConfigService(_tempConfigPath);
+        var launcher = new RecordingUriLauncher();
+        var vm = new MainViewModel(config, new OhrbobClient(config, handler), launcher,
+            new TestAudioPlayer(), a => a(), offlineState: new OfflineStateService(_tempOfflinePath));
+        config.Save("https://example.com", "token");
+        vm.IsConnected = true;
+
+        await vm.OpenProfileSettingsCommand.ExecuteAsync(null);
+
+        Assert.That(launcher.Last?.ToString(), Is.EqualTo("https://ohrbob.org/Profiles"),
+            "manage must open the web profiles page, not silently do nothing");
     }
 
     [Test]
