@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -99,12 +100,36 @@ public partial class MainViewModel : ViewModelBase
     private string _deepLinkInput = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConnectionError))]
+    [NotifyPropertyChangedFor(nameof(ShowStationsEmptyState))]
+    [NotifyPropertyChangedFor(nameof(StationsEmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(StationsEmptyHint))]
     private string? _connectionErrorMessage;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStations))]
+    [NotifyPropertyChangedFor(nameof(ShowStationsEmptyState))]
     private ObservableCollection<StationWithFeedsDto> _stations = new();
 
     public bool HasStations => Stations.Count > 0;
+
+    public bool HasConnectionError => !string.IsNullOrWhiteSpace(ConnectionErrorMessage);
+
+    public bool HasProfile => !string.IsNullOrWhiteSpace(ProfileName);
+
+    /// <summary>Show the empty grid only when there is no error to explain it.</summary>
+    public bool ShowStationsEmptyState => !HasStations && !HasConnectionError;
+
+    public string StationsEmptyTitle => HasProfile
+        ? "no stations in this profile"
+        : "no stations yet";
+
+    public string StationsEmptyHint => HasProfile
+        ? $"Add stations to {ProfileName} in the Ohrbob web app, then refresh."
+        : "Create a station in the Ohrbob web app, then refresh.";
+
+    [ObservableProperty]
+    private bool _isReconnectSuggested;
 
     /// <summary>The running build's version, stamped in at compile time.</summary>
     public string AppVersionLabel => AppInfo.DisplayVersion;
@@ -164,6 +189,9 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProfileInitial))]
     [NotifyPropertyChangedFor(nameof(ProfileColorHex))]
+    [NotifyPropertyChangedFor(nameof(HasProfile))]
+    [NotifyPropertyChangedFor(nameof(StationsEmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(StationsEmptyHint))]
     private string _profileName = "";
 
     [ObservableProperty]
@@ -513,7 +541,11 @@ public partial class MainViewModel : ViewModelBase
         
         _client = client ?? new OhrbobClient(_configService, handler);
 
-        Stations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasStations));
+        Stations.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasStations));
+            OnPropertyChanged(nameof(ShowStationsEmptyState));
+        };
 
         _player = player ?? new SoundFlowAudioPlayer();
         _player.PositionChanged += OnPlayerOnPositionChanged;
@@ -1072,43 +1104,82 @@ public partial class MainViewModel : ViewModelBase
                 }
             }
 
-            var stationsList = await _client.GetStationsAsync();
-            var activeStationId = SelectedStation?.Station?.Id;
-            Stations.Clear();
-            foreach (var station in stationsList)
+            // Fetch the pieces independently: an older server may lack one
+            // endpoint or return a shape we cannot read, but the rest of the app
+            // must still work and keep the last known data on screen.
+            Exception? firstError = null;
+
+            try
             {
-                Stations.Add(station);
+                var stationsList = await _client.GetStationsAsync();
+                var activeStationId = SelectedStation?.Station?.Id;
+                Stations.Clear();
+                foreach (var station in stationsList)
+                {
+                    Stations.Add(station);
+                }
+
+                RefreshStationOfflineBadges();
+
+                // A snapshot may have restored an object that is no longer in the list;
+                // point at the server's fresh copy instead (without a PlayStation call).
+                if (activeStationId is not null)
+                {
+                    _isRestoringSnapshot = true;
+                    try
+                    {
+                        SelectedStation = Stations.FirstOrDefault(s => s.Station?.Id == activeStationId);
+                    }
+                    finally
+                    {
+                        _isRestoringSnapshot = false;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                firstError = ex;
+                Log.Error(ex, "Failed to load stations");
             }
 
-            RefreshStationOfflineBadges();
+            var statusError = await RefreshStatusAsync();
+            firstError ??= statusError;
 
-            // A snapshot may have restored an object that is no longer in the list;
-            // point at the server's fresh copy instead (without a PlayStation call).
-            if (activeStationId is not null)
-            {
-                _isRestoringSnapshot = true;
-                try
-                {
-                    SelectedStation = Stations.FirstOrDefault(s => s.Station?.Id == activeStationId);
-                }
-                finally
-                {
-                    _isRestoringSnapshot = false;
-                }
-            }
+            // Only refresh the playlist when the server is reachable. A failed
+            // status means we are offline and the restored playlist must survive.
+            if (statusError is null)
+                await RefreshPlaylistAsync();
 
-            await RefreshStatusAsync();
-            await RefreshPlaylistAsync();
             _syncTimer?.Start();
             _statusTimer?.Start();
-            ConnectionErrorMessage = null;
-            IsOffline = false;
-            OfflineMessage = null;
-            SaveOfflineSnapshot();
+
+            if (firstError is null)
+            {
+                ConnectionErrorMessage = null;
+                IsReconnectSuggested = false;
+                IsOffline = false;
+                OfflineMessage = null;
+
+                // Never overwrite a good offline snapshot with the partial state
+                // of a failed refresh.
+                SaveOfflineSnapshot();
+            }
+            else
+            {
+                SetConnectionError(firstError);
+                if (!keepConnectedOnFailure) IsConnected = false;
+
+                // With a snapshot the player stays usable from disk instead of going blank.
+                if (_snapshot is { StationStates.Count: > 0 })
+                {
+                    IsOffline = true;
+                    OfflineMessage = "Server unavailable. Playing downloaded episodes.";
+                }
+            }
         }
         catch (Exception ex)
         {
-            ConnectionErrorMessage = $"Initialization error: {ex.Message}";
+            SetConnectionError(ex);
             Log.Error($"Initialization error: {ex.Message}");
             Log.Fatal(ex, "App initialization failed");
 
@@ -1133,11 +1204,43 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    private void SetConnectionError(Exception ex)
+    {
+        ConnectionErrorMessage = DescribeConnectionError(ex);
+        IsReconnectSuggested = ex is HttpRequestException
+        {
+            StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+        };
+    }
+
+    /// <summary>Turns transport/HTTP failures into something a listener can act on.</summary>
+    private static string DescribeConnectionError(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } =>
+            "Your connection has expired. Reconnect to Ohrbob.",
+        HttpRequestException { StatusCode: HttpStatusCode.Forbidden } =>
+            "This connection is no longer allowed. Reconnect to Ohrbob.",
+        HttpRequestException { StatusCode: HttpStatusCode.NotFound } =>
+            "This server does not support the required API. Update the Ohrbob player.",
+        HttpRequestException { StatusCode: HttpStatusCode.InternalServerError } =>
+            "The player returned an error (HTTP 500). Retry in a moment.",
+        HttpRequestException { StatusCode: { } status } =>
+            $"The player returned HTTP {(int)status}. Retry in a moment.",
+        HttpRequestException =>
+            "Cannot reach the player. Check your connection and retry.",
+        TaskCanceledException =>
+            "The player did not respond in time. Retry.",
+        _ => $"Could not load your stations: {ex.Message}"
+    };
+
     /// <summary>
     /// Retries the initial sync without leaving the player. Used when Android Auto
     /// starts the app before the network is up and later asks for content again.
     /// </summary>
     public Task RetryConnectionAsync() => InitializeAppAsync(keepConnectedOnFailure: true);
+
+    [RelayCommand]
+    private Task RetryInitialization() => RetryConnectionAsync();
 
     /// <summary>Reloads stations and the current playback state from the server.</summary>
     [RelayCommand]
@@ -1178,24 +1281,28 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task RefreshStatusAsync(bool periodic = false)
+    /// <summary>
+    /// Refreshes the status and returns the failure so the caller can decide
+    /// whether it belongs in the startup error state. Periodic polling ignores it.
+    /// </summary>
+    private async Task<Exception?> RefreshStatusAsync(bool periodic = false)
     {
         var previousEpisodeId = CurrentEpisodeId;
         var statusGeneration = _stationGeneration;
         try
         {
             var status = await _client.GetStatusAsync();
-            if (statusGeneration != _stationGeneration) return;
+            if (statusGeneration != _stationGeneration) return null;
 
             if (status.ValueKind == JsonValueKind.Object)
             {
-                if (status.TryGetProperty("profileName", out var profileNameProp))
+                if (TryGetJsonProperty(status, "profileName", out var profileNameProp))
                     ProfileName = profileNameProp.GetString() ?? "";
 
-                if (status.TryGetProperty("profileColor", out var profileColorProp))
+                if (TryGetJsonProperty(status, "profileColor", out var profileColorProp))
                     ProfileColor = profileColorProp.GetString() ?? "";
 
-                if (status.TryGetProperty("stationId", out var stationIdProp))
+                if (TryGetJsonProperty(status, "stationId", out var stationIdProp))
                 {
                     var stationId = stationIdProp.GetString();
                     if (!string.IsNullOrEmpty(stationId) && (SelectedStation == null || SelectedStation.Station?.Id != stationId))
@@ -1204,26 +1311,26 @@ public partial class MainViewModel : ViewModelBase
                     }
                 }
 
-                if (status.TryGetProperty("current", out var currentProp) && currentProp.ValueKind == JsonValueKind.Object)
+                if (TryGetJsonProperty(status, "current", out var currentProp) && currentProp.ValueKind == JsonValueKind.Object)
                 {
-                    if (currentProp.TryGetProperty("episodeId", out var idProp))
+                    if (TryGetJsonProperty(currentProp, "episodeId", out var idProp))
                         CurrentEpisodeId = idProp.GetString() ?? "";
 
-                    if (currentProp.TryGetProperty("title", out var titleProp))
+                    if (TryGetJsonProperty(currentProp, "title", out var titleProp))
                         CurrentEpisodeTitle = HtmlText.ToPlainText(titleProp.GetString()) is { Length: > 0 } title
                             ? title
                             : "Unknown Title";
 
-                    if (currentProp.TryGetProperty("description", out var descProp))
+                    if (TryGetJsonProperty(currentProp, "description", out var descProp))
                         CurrentEpisodeDescription = HtmlText.ToPlainText(descProp.GetString());
 
-                    if (currentProp.TryGetProperty("coverUrl", out var coverProp))
+                    if (TryGetJsonProperty(currentProp, "coverUrl", out var coverProp))
                         CurrentEpisodeCoverUrl = coverProp.GetString();
 
-                    if (currentProp.TryGetProperty("streamUri", out var uriProp))
+                    if (TryGetJsonProperty(currentProp, "streamUri", out var uriProp))
                         CurrentEpisodeStreamUri = uriProp.GetString();
 
-                    if (currentProp.TryGetProperty("playheadPositionSeconds", out var posProp) && posProp.TryGetInt32(out var pos) &&
+                    if (TryGetJsonProperty(currentProp, "playheadPositionSeconds", out var posProp) && posProp.TryGetInt32(out var pos) &&
                         (!periodic || !string.Equals(previousEpisodeId, CurrentEpisodeId, StringComparison.Ordinal)))
                         PositionSeconds = pos;
                 }
@@ -1236,9 +1343,9 @@ public partial class MainViewModel : ViewModelBase
                     if (!periodic) PositionSeconds = 0;
                 }
 
-                if (status.TryGetProperty("next", out var nextProp) && nextProp.ValueKind == JsonValueKind.Object)
+                if (TryGetJsonProperty(status, "next", out var nextProp) && nextProp.ValueKind == JsonValueKind.Object)
                 {
-                    if (nextProp.TryGetProperty("title", out var nextTitleProp))
+                    if (TryGetJsonProperty(nextProp, "title", out var nextTitleProp))
                         NextEpisodeTitle = HtmlText.ToPlainText(nextTitleProp.GetString());
                 }
                 else
@@ -1248,11 +1355,35 @@ public partial class MainViewModel : ViewModelBase
             }
 
             if (!periodic) SaveOfflineSnapshot();
+            return null;
         }
-        catch
+        catch (Exception ex)
         {
-            // Fail silently or retain current status
+            Log.Debug(ex, "Status refresh failed; keeping the current status");
+            return ex;
         }
+    }
+
+    /// <summary>
+    /// JSON property lookup that ignores casing, so an older player that used
+    /// PascalCase (or a newer one with extra fields) still works.
+    /// </summary>
+    private static bool TryGetJsonProperty(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
     }
 
     partial void OnSelectedBufferOptionChanged(BufferOption value)

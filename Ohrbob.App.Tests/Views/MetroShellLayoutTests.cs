@@ -775,6 +775,71 @@ public class MetroShellLayoutTests
         window.Close();
     }
 
+    private static MainViewModel CreateEmptyViewModel()
+    {
+        var configPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        var offlinePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "offline.json");
+        var vm = new MainViewModel(
+            new ConfigService(configPath),
+            null,
+            null,
+            new TestAudioPlayer(),
+            action => action(),
+            null,
+            new OfflineStateService(offlinePath));
+        vm.IsConnected = true;
+        return vm;
+    }
+
+    [AvaloniaTest]
+    public void StationsEmptyState_ShowsTheProfileNameAndManageAction()
+    {
+        var vm = CreateEmptyViewModel();
+        vm.ProfileName = "Kai";
+        var view = new MetroShellView { DataContext = vm };
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var title = view.FindControl<TextBlock>("StationsEmptyTitleText")!;
+        var hint = view.FindControl<TextBlock>("StationsEmptyHintText")!;
+        var manage = view.FindControl<Button>("ManageProfilesButton")!;
+
+        Assert.That(title.IsVisible, Is.True);
+        Assert.That(title.Text, Does.Contain("profile").IgnoreCase);
+        Assert.That(hint.Text, Does.Contain("Kai"));
+        Assert.That(manage.IsVisible, Is.True,
+            "an empty profile should offer a way to manage profiles");
+        window.Close();
+    }
+
+    [AvaloniaTest]
+    public void ConnectionError_ShowsRetryAndReconnectInsteadOfTheEmptyGrid()
+    {
+        var vm = CreateEmptyViewModel();
+        vm.ConnectionErrorMessage = "Your connection has expired. Reconnect to Ohrbob.";
+        vm.IsReconnectSuggested = true;
+        var view = new MetroShellView { DataContext = vm };
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var banner = view.FindControl<Border>("ConnectionErrorBanner")!;
+        var text = view.FindControl<TextBlock>("ConnectionErrorText")!;
+        var retry = view.FindControl<Button>("ConnectionRetryButton")!;
+        var reconnect = view.FindControl<Button>("ConnectionReconnectButton")!;
+        var emptyTitle = view.FindControl<TextBlock>("StationsEmptyTitleText")!;
+
+        Assert.That(banner.IsVisible, Is.True);
+        Assert.That(text.Text, Does.Contain("expired"));
+        Assert.That(retry.Command, Is.SameAs(vm.RetryInitializationCommand));
+        Assert.That(reconnect.IsVisible, Is.True);
+        Assert.That(reconnect.Command, Is.SameAs(vm.OpenHostedConnectPageCommand));
+        Assert.That(emptyTitle.IsEffectivelyVisible, Is.False,
+            "the error banner replaces the generic empty state");
+        window.Close();
+    }
+
     [AvaloniaTest]
     public void ProfileMenu_ListsManageAboveDisconnect()
     {

@@ -50,10 +50,9 @@ public class OhrbobClient
         Log.Debug($"Sending request to {url}");
         
         using var response = await _httpClient.SendAsync(request);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException($"HTTP error! Status: {response.StatusCode}");
-        }
+        // EnsureSuccessStatusCode preserves the status code on the exception so
+        // the app can tell an expired token from an older/broken server.
+        response.EnsureSuccessStatusCode();
 
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var stations = await response.Content.ReadFromJsonAsync<List<StationWithFeedsDto>>(options);

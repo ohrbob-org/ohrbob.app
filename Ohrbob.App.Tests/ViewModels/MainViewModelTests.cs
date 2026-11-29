@@ -562,6 +562,121 @@ public class MainViewModelTests
         }
     }
 
+    private sealed class StatusShapeHandler : HttpMessageHandler
+    {
+        public string StationsJson { get; set; } = "[]";
+        public string StatusJson { get; set; } = "{}";
+        public HttpStatusCode StationsStatus { get; set; } = HttpStatusCode.OK;
+        public bool FailStationsAfterFirst { get; set; }
+        public int StationRequests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            if (path.EndsWith("/stream/stations"))
+            {
+                StationRequests++;
+                if (FailStationsAfterFirst && StationRequests > 1)
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+                return Json(StationsJson, StationsStatus);
+            }
+
+            if (path.EndsWith("/stream/status")) return Json(StatusJson, HttpStatusCode.OK);
+            return Json("{}", HttpStatusCode.OK);
+        }
+
+        private static Task<HttpResponseMessage> Json(string body, HttpStatusCode status) =>
+            Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+            });
+    }
+
+    private MainViewModel CreateConnectedViewModel(
+        StatusShapeHandler handler,
+        out ConfigService config)
+    {
+        config = new ConfigService(_tempConfigPath);
+        var vm = new MainViewModel(config, new OhrbobClient(config, handler), null,
+            new TestAudioPlayer(), a => a(), offlineState: new OfflineStateService(_tempOfflinePath));
+        config.Save("https://example.com", "token");
+        vm.IsConnected = true;
+        return vm;
+    }
+
+    [Test]
+    public async Task Status_ParsesPascalCaseAndUnknownFields()
+    {
+        var handler = new StatusShapeHandler
+        {
+            StationsJson = "[{\"station\":{\"id\":\"s1\",\"name\":\"Station One\"},\"feeds\":[]}]",
+            StatusJson = "{\"StationId\":\"s1\",\"ProfileName\":\"Kai\",\"ProfileColor\":\"#3b82f6\"," +
+                         "\"Current\":{\"EpisodeId\":\"e1\",\"Title\":\"Title\",\"StreamUri\":\"https://audio/1\",\"PlayheadPositionSeconds\":42}," +
+                         "\"Next\":{\"Title\":\"Next\"},\"FutureField\":{\"nested\":true}}"
+        };
+        var vm = CreateConnectedViewModel(handler, out _);
+
+        await vm.RetryConnectionAsync();
+
+        Assert.That(vm.ProfileName, Is.EqualTo("Kai"));
+        Assert.That(vm.ProfileColor, Is.EqualTo("#3b82f6"));
+        Assert.That(vm.CurrentEpisodeId, Is.EqualTo("e1"));
+        Assert.That(vm.CurrentEpisodeStreamUri, Is.EqualTo("https://audio/1"));
+        Assert.That(vm.PositionSeconds, Is.EqualTo(42));
+        Assert.That(vm.NextEpisodeTitle, Is.EqualTo("Next"));
+    }
+
+    [Test]
+    public async Task StationsFailure_KeepsLoadedStationsAndStillLoadsProfile()
+    {
+        var handler = new StatusShapeHandler
+        {
+            StationsJson = "[{\"station\":{\"id\":\"s1\",\"name\":\"Station One\"},\"feeds\":[]}]",
+            StatusJson = "{\"stationId\":\"s1\",\"profileName\":\"Kai\"}"
+        };
+        var vm = CreateConnectedViewModel(handler, out _);
+
+        await vm.RetryConnectionAsync();
+        Assert.That(vm.Stations, Has.Count.EqualTo(1));
+        Assert.That(vm.ProfileName, Is.EqualTo("Kai"));
+
+        handler.FailStationsAfterFirst = true;
+        handler.StatusJson = "{\"stationId\":\"s1\",\"profileName\":\"Kai Updated\"}";
+        await vm.RetryConnectionAsync();
+
+        Assert.That(vm.Stations, Has.Count.EqualTo(1),
+            "a failed refresh must not blank the station grid");
+        Assert.That(vm.ConnectionErrorMessage, Is.Not.Null.And.Not.Empty);
+        Assert.That(vm.ProfileName, Is.EqualTo("Kai Updated"),
+            "status must still be fetched when the stations endpoint fails");
+    }
+
+    [Test]
+    public async Task UnauthorizedConnection_SuggestsReconnecting()
+    {
+        var handler = new StatusShapeHandler { StationsStatus = HttpStatusCode.Unauthorized };
+        var vm = CreateConnectedViewModel(handler, out _);
+
+        await vm.RetryConnectionAsync();
+
+        Assert.That(vm.ConnectionErrorMessage, Does.Contain("reconnect").IgnoreCase);
+        Assert.That(vm.IsReconnectSuggested, Is.True);
+        Assert.That(vm.HasConnectionError, Is.True);
+    }
+
+    [Test]
+    public void StationsEmptyState_NamesTheProfile()
+    {
+        var vm = new MainViewModel(new ConfigService(_tempConfigPath), null,
+            offlineState: new OfflineStateService(_tempOfflinePath));
+
+        vm.ProfileName = "Kai";
+
+        Assert.That(vm.StationsEmptyTitle, Does.Contain("profile").IgnoreCase);
+        Assert.That(vm.StationsEmptyHint, Does.Contain("Kai"));
+        Assert.That(vm.ShowStationsEmptyState, Is.True);
+    }
+
     [Test]
     public async Task HostPacedStation_HasExactDownloadBlockedReason()
     {
