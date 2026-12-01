@@ -83,6 +83,9 @@ newest git tag without its leading `v`.
 
 # Upload a specific version
 ./scripts/publish-amazon.sh 1.2.3
+
+# Upload a specific version with release notes
+./scripts/publish-amazon.sh 1.2.3 "Bug fixes and improvements."
 ```
 
 The script:
@@ -91,7 +94,9 @@ The script:
    (`1.2.3` → `10203`).
 2. Creates a new Amazon *edit* (or reuses one left open by a failed run).
 3. Replaces the existing APK in that edit, or uploads one if there is none.
-4. Commits the edit. Amazon then puts the update into review.
+4. Sets the release notes (`recentChanges`) for every localized listing.
+   Amazon rejects a commit when they are missing.
+5. Commits the edit. Amazon then puts the update into review.
 
 There is no track parameter: Amazon has no internal/beta/production tracks.
 Staged rollouts are configured separately in the Developer Console.

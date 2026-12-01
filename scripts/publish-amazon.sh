@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds, signs, and uploads the Android APK to the Amazon Appstore.
 #
-# Usage: ./scripts/publish-amazon.sh [version]
-# Example: ./scripts/publish-amazon.sh 1.2.3
+# Usage: ./scripts/publish-amazon.sh [version] [release notes]
+# Example: ./scripts/publish-amazon.sh 1.2.3 "Bug fixes and improvements."
 #
 # The Amazon Appstore Submission API only accepts APKs, not AABs, and it can
 # only update an app that already exists in the store. The first version must
@@ -35,6 +35,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="${1:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "0.0.0")}"
+NOTES="${2:-Bug fixes and improvements.}"
 
 APP_ID="${AMAZON_APP_ID:-}"
 PROJECT="Ohrbob.App.Android/Ohrbob.App.Android.csproj"
@@ -163,6 +164,21 @@ else
         -H "fileName: $(basename "$OUTPUT")" \
         --data-binary "@$OUTPUT" >/dev/null
 fi
+
+# Amazon requires non-empty "recent changes" for every localized listing in
+# the edit, otherwise the commit fails with error_release_notes_incomplete.
+request GET "$API/edits/$EDIT_ID/listings" >"$TMP/listings.json"
+while IFS= read -r LANGUAGE; do
+    request GET "$API/edits/$EDIT_ID/listings/$LANGUAGE" >"$TMP/listing.json"
+    LISTING_ETAG="$(etag)"
+    jq --arg notes "$NOTES" '.recentChanges = $notes' \
+        "$TMP/listing.json" >"$TMP/listing-updated.json"
+    request PUT "$API/edits/$EDIT_ID/listings/$LANGUAGE" \
+        -H "If-Match: $LISTING_ETAG" \
+        -H 'Content-Type: application/json' \
+        --data-binary "@$TMP/listing-updated.json" >/dev/null
+    echo "=> Set release notes for $LANGUAGE"
+done < <(jq -r '.listings // {} | keys[]' "$TMP/listings.json")
 
 request GET "$API/edits/$EDIT_ID" >/dev/null
 request POST "$API/edits/$EDIT_ID/commit" -H "If-Match: $(etag)" >/dev/null
