@@ -23,6 +23,11 @@ sealed class Program
 
         QrScannerProvider.Current = new DesktopQrScanner();
 
+        NetworkMonitorProvider.Current =
+            OperatingSystem.IsMacOS() ? new MacNetworkMonitor()
+            : OperatingSystem.IsLinux() ? new LinuxNetworkMonitor()
+            : new ManagedNetworkMonitor();
+
         // 1. Configure global Serilog pipeline
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
