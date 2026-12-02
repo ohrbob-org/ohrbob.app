@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Ohrbob.App.Services;
 
@@ -28,6 +29,83 @@ public class SoundFlowAudioPlayerLifecycleTests
         SetField(player, "_initializingCount", 0);
         player.Dispose();
         try { File.Delete(path); } catch { }
+    }
+
+    [Test]
+    public void Pause_WhenPlaying_RequestsDeviceStop()
+    {
+        var player = new SoundFlowAudioPlayer();
+        var lifetime = new FakeLifetime();
+        SetField(player, "_deviceLifetime", lifetime);
+        SetField(player, "_isPlaying", true);
+
+        player.Pause();
+
+        Assert.That(lifetime.StopRequests, Is.EqualTo(1));
+        player.Dispose();
+    }
+
+    [Test]
+    public void OnPlaybackEnded_RequestsDeviceStop()
+    {
+        var player = new SoundFlowAudioPlayer();
+        var lifetime = new FakeLifetime();
+        SetField(player, "_deviceLifetime", lifetime);
+        var ended = 0;
+        player.PlaybackEnded += (_, _) => ended++;
+
+        InvokePrivate(player, "OnPlaybackEnded", null, EventArgs.Empty);
+
+        Assert.That(lifetime.StopRequests, Is.EqualTo(1));
+        Assert.That(ended, Is.EqualTo(1));
+        player.Dispose();
+    }
+
+    [Test]
+    public void Stop_AbortsBufferAndReleasesLifetime()
+    {
+        var path = Path.GetTempFileName();
+        var buffer = new HttpBufferingStream(path, 0, stallTimeout: TimeSpan.FromSeconds(5));
+        var player = new SoundFlowAudioPlayer();
+        var lifetime = new FakeLifetime();
+        SetField(player, "_deviceLifetime", lifetime);
+        SetField(player, "_bufferStream", buffer);
+
+        player.Stop();
+
+        Assert.That(buffer.IsAborted, Is.True);
+        Assert.That(lifetime.ReleaseRequests, Is.EqualTo(1));
+        player.Dispose();
+        buffer.Dispose();
+        try { File.Delete(path); } catch { }
+    }
+
+    private static void InvokePrivate(SoundFlowAudioPlayer player, string name, params object?[] args)
+    {
+        var method = typeof(SoundFlowAudioPlayer).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, $"missing method {name}");
+        method!.Invoke(player, args);
+    }
+
+    private sealed class FakeLifetime : IPlaybackDeviceLifetime
+    {
+        public int StartRequests { get; private set; }
+        public int StopRequests { get; private set; }
+        public int ReleaseRequests { get; private set; }
+
+        public void RequestStart() => StartRequests++;
+
+        public void RequestStop() => StopRequests++;
+
+        public Task ReleaseAsync(Action cleanupAfterDeviceStop)
+        {
+            ReleaseRequests++;
+            return Task.CompletedTask;
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     private static void SetField<T>(SoundFlowAudioPlayer player, string name, T value)

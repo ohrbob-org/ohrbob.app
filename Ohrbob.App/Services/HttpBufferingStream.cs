@@ -38,6 +38,8 @@ public class HttpBufferingStream : Stream
     /// <summary>Unblocks a reader that is waiting for data (used during teardown).</summary>
     public void Abort() => _aborted = true;
 
+    internal bool IsAborted => _aborted;
+
     public override bool CanRead => true;
     public override bool CanSeek => true;
     public override bool CanWrite => false;

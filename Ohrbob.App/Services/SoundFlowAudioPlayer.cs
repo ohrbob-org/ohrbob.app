@@ -22,6 +22,7 @@ public class SoundFlowAudioPlayer : IAudioPlayer
 {
     private MiniAudioEngine? _engine;
     private AudioPlaybackDevice? _device;
+    private IPlaybackDeviceLifetime? _deviceLifetime;
     private SoundPlayer? _player;
     private StreamDataProvider? _provider;
     private HttpBufferingStream? _bufferStream;
@@ -29,6 +30,8 @@ public class SoundFlowAudioPlayer : IAudioPlayer
     private string? _tempFilePath;
     private CancellationTokenSource? _cts;
     private Timer _timer;
+    private Task? _pendingTeardown;
+    private bool _suppressPlaybackEnded;
 
     // A Stop can arrive while SoundFlow is still constructing a provider from a
     // source stream. The stream must stay alive until that initialization either
@@ -84,13 +87,17 @@ public class SoundFlowAudioPlayer : IAudioPlayer
         // Without clearing the playing flag the position timer would keep firing at
         // the end of the stream forever.
         _isPlaying = false;
+        _deviceLifetime?.RequestStop();
         PlaybackStateChanged?.Invoke(this, false);
-        PlaybackEnded?.Invoke(this, EventArgs.Empty);
+        if (!_suppressPlaybackEnded)
+            PlaybackEnded?.Invoke(this, EventArgs.Empty);
     }
 
     public async Task Load(string url)
     {
         Stop(); // Cleans up previous streams
+        _suppressPlaybackEnded = false;
+        await WaitForPendingTeardownAsync();
         int version;
         lock (_lifecycleLock)
         {
@@ -217,7 +224,11 @@ public class SoundFlowAudioPlayer : IAudioPlayer
                 return; // Failed to stream after retries
             }
 
-            var bufferStream = new HttpBufferingStream(tempFilePath, contentLength);
+            var bufferStream = new HttpBufferingStream(
+                tempFilePath,
+                contentLength,
+                stallTimeout: TimeSpan.FromSeconds(30),
+                onStalled: () => HandleStalledStream(version, cts));
 
             // The download may have finished before the buffer stream existed; in that
             // case nobody can call MarkComplete later, and reads would spin forever at EOF.
@@ -297,7 +308,7 @@ public class SoundFlowAudioPlayer : IAudioPlayer
                     player!.Volume = _volume;
                     player.PlaybackEnded += OnPlaybackEnded;
                     device!.MasterMixer.AddComponent(player);
-                    device.Start();
+                    _deviceLifetime = new PlaybackDeviceLifetime(new AudioPlaybackDeviceAdapter(device));
                     adopted = true;
                 }
 
@@ -377,19 +388,22 @@ public class SoundFlowAudioPlayer : IAudioPlayer
         if (_player != null && !_isPlaying)
         {
             _isPlaying = true;
+            _suppressPlaybackEnded = false;
             _player.Play();
+            _deviceLifetime?.RequestStart();
             PlaybackStateChanged?.Invoke(this, true);
         }
     }
 
     public void Pause()
     {
-        if (_player != null && _isPlaying)
-        {
-            _isPlaying = false;
-            _player.Pause();
-            PlaybackStateChanged?.Invoke(this, false);
-        }
+        if (!_isPlaying)
+            return;
+
+        _isPlaying = false;
+        _player?.Pause();
+        _deviceLifetime?.RequestStop();
+        PlaybackStateChanged?.Invoke(this, false);
     }
 
     public void Stop()
@@ -397,6 +411,7 @@ public class SoundFlowAudioPlayer : IAudioPlayer
         CancellationTokenSource? cts;
         SoundPlayer? player = null;
         AudioPlaybackDevice? device = null;
+        IPlaybackDeviceLifetime? deviceLifetime = null;
         StreamDataProvider? provider = null;
         HttpBufferingStream? bufferStream = null;
         FileStream? localStream = null;
@@ -408,6 +423,7 @@ public class SoundFlowAudioPlayer : IAudioPlayer
             _loadVersion++;
             cts = _cts;
             _cts = null;
+            _suppressPlaybackEnded = true;
 
             // An initialization in progress owns its source and will clean up when
             // it observes the cancelled version. Disposing it here would close the
@@ -417,6 +433,7 @@ public class SoundFlowAudioPlayer : IAudioPlayer
             {
                 player = _player;
                 device = _device;
+                deviceLifetime = _deviceLifetime;
                 provider = _provider;
                 bufferStream = _bufferStream;
                 localStream = _localStream;
@@ -424,6 +441,7 @@ public class SoundFlowAudioPlayer : IAudioPlayer
 
                 _player = null;
                 _device = null;
+                _deviceLifetime = null;
                 _provider = null;
                 _bufferStream = null;
                 _localStream = null;
@@ -432,23 +450,84 @@ public class SoundFlowAudioPlayer : IAudioPlayer
         }
 
         cts?.Cancel();
+        bufferStream?.Abort();
 
         if (disposeLifecycle)
         {
-            if (player != null)
+            var cleanup = new Action(() =>
             {
-                player.PlaybackEnded -= OnPlaybackEnded;
-                player.Dispose();
+                if (player != null)
+                {
+                    player.PlaybackEnded -= OnPlaybackEnded;
+                    player.Dispose();
+                }
+                provider?.Dispose();
+                bufferStream?.Dispose();
+                localStream?.Dispose();
+                if (tempFilePath != null) TryDeleteFile(tempFilePath);
+            });
+
+            if (deviceLifetime != null)
+            {
+                _pendingTeardown = deviceLifetime.ReleaseAsync(cleanup);
             }
-            device?.Dispose();
-            provider?.Dispose();
-            bufferStream?.Dispose();
-            localStream?.Dispose();
-            if (tempFilePath != null) TryDeleteFile(tempFilePath);
+            else
+            {
+                device?.Dispose();
+                cleanup();
+            }
         }
 
         CurrentUrl = null;
         _isPlaying = false;
+        PlaybackStateChanged?.Invoke(this, false);
+    }
+
+    internal Task? PendingTeardown
+    {
+        get
+        {
+            lock (_lifecycleLock)
+                return _pendingTeardown;
+        }
+    }
+
+    private async Task WaitForPendingTeardownAsync()
+    {
+        Task? pending;
+        lock (_lifecycleLock)
+            pending = _pendingTeardown;
+
+        if (pending is null)
+            return;
+
+        try
+        {
+            await pending;
+        }
+        catch
+        {
+            // Teardown is best effort; a failure must not block the next load.
+        }
+    }
+
+    private void HandleStalledStream(int version, CancellationTokenSource cts)
+    {
+        if (version != _loadVersion)
+            return;
+
+        Log.Warning("Audio stream stalled; stopping playback");
+        _suppressPlaybackEnded = true;
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        _isPlaying = false;
+        _deviceLifetime?.RequestStop();
         PlaybackStateChanged?.Invoke(this, false);
     }
 
