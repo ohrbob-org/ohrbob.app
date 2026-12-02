@@ -17,6 +17,8 @@ public partial class App : Application
 
     public static MainViewModel? SharedViewModel { get; set; }
 
+    public static MediaSessionCoordinator? SharedMediaSession { get; set; }
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -86,7 +88,7 @@ public partial class App : Application
 
         try
         {
-            _mediaSession = new MediaSessionCoordinator(viewModel, factory());
+            _mediaSession = SharedMediaSession ??= new MediaSessionCoordinator(viewModel, factory());
         }
         catch (Exception ex)
         {

@@ -41,7 +41,7 @@ internal sealed class Media3SessionHost
             () => Dispatch(vm => vm.SkipToPreviousCommand.Execute(null)),
             delta => Dispatch(vm => vm.PositionSeconds = Math.Max(0, vm.PositionSeconds + delta)));
 
-        var session = new MediaLibrarySession.Builder(context, bridge, callback: null)
+        var session = new MediaLibrarySession.Builder(context, bridge, new Media3LibraryCallback())
             .Build() ?? throw new InvalidOperationException("Could not create the Media3 session");
 
         AudioPlayer = new ExoPlayerAudioPlayer(_player)
