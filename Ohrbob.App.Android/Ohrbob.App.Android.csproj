@@ -25,7 +25,6 @@
     <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.6.2" />
     <PackageReference Include="Xamarin.AndroidX.Camera.View" Version="1.6.2" />
     <PackageReference Include="Xamarin.AndroidX.Core.SplashScreen" Version="1.0.1.15" />
-    <PackageReference Include="Xamarin.AndroidX.Media" Version="1.8.0.1" />
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.11.1" />
     <PackageReference Include="Xamarin.AndroidX.Media3.Session" Version="1.11.1" />
     <!-- Pin Core.Ktx to match Xamarin.AndroidX.Core (1.19.0.1); the older 1.17
