@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using Ohrbob.App.Models;
 using Ohrbob.App.Services;
+using Ohrbob.App.Tests.Services;
 using Ohrbob.App.ViewModels;
 
 namespace Ohrbob.App.Tests.ViewModels;
@@ -110,6 +111,65 @@ public class MainViewModelBatteryTests
         Assert.That(vm.StatusInterval, Is.EqualTo(TimeSpan.FromSeconds(15)));
     }
 
+    [Test]
+    public async Task OfflineFailure_StopsPollingAndWatchesNetwork()
+    {
+        var monitor = new FakeNetworkMonitor { IsOnline = false };
+        var vm = CreateNetworkVm(new FailingAllHandler(), monitor);
+
+        await vm.RetryConnectionAsync();
+
+        Assert.That(monitor.StartWatchingCalls, Is.EqualTo(1));
+        Assert.That(vm.IsWatchingNetwork, Is.True);
+        Assert.That(vm.IsStatusTimerEnabled, Is.False);
+    }
+
+    [Test]
+    public async Task NetworkBecameAvailable_RetriesOnceAndStopsWatching()
+    {
+        var handler = new SwitchableHttpHandler { Fail = true };
+        var monitor = new FakeNetworkMonitor { IsOnline = false };
+        var vm = CreateNetworkVm(handler, monitor);
+
+        await vm.RetryConnectionAsync();
+        Assert.That(vm.IsWatchingNetwork, Is.True);
+
+        handler.Fail = false;
+        monitor.IsOnline = true;
+        monitor.RaiseAvailable();
+
+        await handler.SuccessSignal.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await WaitUntilAsync(() => !vm.IsWatchingNetwork, TimeSpan.FromSeconds(2));
+
+        Assert.That(vm.IsWatchingNetwork, Is.False);
+        Assert.That(monitor.StopWatchingCalls, Is.GreaterThanOrEqualTo(1));
+    }
+
+    [Test]
+    public async Task ServerFailureWhileOnline_DoesNotWatchNetwork()
+    {
+        var monitor = new FakeNetworkMonitor { IsOnline = true };
+        var vm = CreateNetworkVm(new FailingAllHandler(), monitor);
+
+        await vm.RetryConnectionAsync();
+
+        Assert.That(monitor.StartWatchingCalls, Is.Zero);
+        Assert.That(vm.IsWatchingNetwork, Is.False);
+    }
+
+    [Test]
+    public async Task Disconnect_StopsWatching()
+    {
+        var monitor = new FakeNetworkMonitor { IsOnline = false };
+        var vm = CreateNetworkVm(new FailingAllHandler(), monitor);
+        await vm.RetryConnectionAsync();
+
+        vm.DisconnectCommand.Execute(null);
+
+        Assert.That(vm.IsWatchingNetwork, Is.False);
+        Assert.That(monitor.StopWatchingCalls, Is.EqualTo(1));
+    }
+
     private MainViewModel CreateVm(OfflineStateService store)
     {
         var config = new ConfigService(_tempConfigPath);
@@ -136,9 +196,39 @@ public class MainViewModelBatteryTests
         return vm;
     }
 
+    private MainViewModel CreateNetworkVm(HttpMessageHandler handler, FakeNetworkMonitor monitor)
+    {
+        var config = new ConfigService(_tempConfigPath);
+        var vm = new MainViewModel(config, new OhrbobClient(config, handler), null,
+            new TestAudioPlayer(), a => a(), networkMonitor: monitor);
+        config.Save("https://example.com", "token");
+        vm.IsConnected = true;
+        return vm;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+                return;
+            await Task.Delay(10);
+        }
+    }
+
+    private sealed class FailingAllHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+    }
+
     private sealed class SwitchableHttpHandler : HttpMessageHandler
     {
         public bool Fail { get; set; }
+        public TaskCompletionSource SuccessSignal { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -146,9 +236,12 @@ public class MainViewModelBatteryTests
             if (Fail)
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
 
+            SuccessSignal.TrySetResult();
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            var body = path.EndsWith("/stream/stations") ? "[]" : "{}";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("{}")
+                Content = new StringContent(body)
             });
         }
     }

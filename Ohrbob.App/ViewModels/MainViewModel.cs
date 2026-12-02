@@ -36,6 +36,8 @@ public partial class MainViewModel : ViewModelBase
     private readonly Action<Action> _dispatch;
     private readonly EpisodeDownloadService _downloads;
     private readonly OfflineStateService _offlineState;
+    private readonly INetworkMonitor _networkMonitor;
+    private bool _watchingNetwork;
     private readonly SemaphoreSlim _downloadSyncGate = new(1, 1);
     private readonly object _downloadSyncLock = new();
     private OfflineSnapshot? _snapshot;
@@ -522,7 +524,8 @@ public partial class MainViewModel : ViewModelBase
     }
 
     public MainViewModel(ConfigService configService, OhrbobClient? client, IUriLauncher? uriLauncher = null, IAudioPlayer? player = null, Action<Action>? dispatch = null,
-        EpisodeDownloadService? downloads = null, OfflineStateService? offlineState = null, IQrScanner? qrScanner = null)
+        EpisodeDownloadService? downloads = null, OfflineStateService? offlineState = null, IQrScanner? qrScanner = null,
+        INetworkMonitor? networkMonitor = null)
     {
         _configService = configService;
         _uriLauncher = uriLauncher ?? new AppUriLauncher();
@@ -531,6 +534,7 @@ public partial class MainViewModel : ViewModelBase
         _dispatch = dispatch ?? (action => Dispatcher.UIThread.Post(action));
         _downloads = downloads ?? new EpisodeDownloadService();
         _offlineState = offlineState ?? new OfflineStateService();
+        _networkMonitor = networkMonitor ?? NetworkMonitorProvider.Current ?? new ManagedNetworkMonitor();
         var handler = new HttpClientHandler();
 
         // Only bypass if running locally or in a specific dev environment
@@ -705,6 +709,10 @@ public partial class MainViewModel : ViewModelBase
 
     internal bool IsSyncTimerEnabled => _syncTimer?.IsEnabled == true;
 
+    internal bool IsStatusTimerEnabled => _statusTimer?.IsEnabled == true;
+
+    internal bool IsWatchingNetwork => _watchingNetwork;
+
     /// <summary>
     /// Pushes the local playhead to the server. The periodic timer and an explicit
     /// pause/stop both call this; only one request may run at a time.
@@ -871,6 +879,38 @@ public partial class MainViewModel : ViewModelBase
         var exponent = Math.Min(_statusPollFailures, 4);
         var seconds = Math.Min(300, baseSeconds * Math.Pow(2, exponent));
         _statusTimer.Interval = TimeSpan.FromSeconds(seconds);
+    }
+
+    private void WatchForNetwork()
+    {
+        if (_watchingNetwork)
+            return;
+
+        _watchingNetwork = true;
+        _networkMonitor.NetworkBecameAvailable += OnNetworkBecameAvailable;
+        _networkMonitor.StartWatching();
+    }
+
+    private void StopWatchingForNetwork()
+    {
+        if (!_watchingNetwork)
+            return;
+
+        _watchingNetwork = false;
+        _networkMonitor.NetworkBecameAvailable -= OnNetworkBecameAvailable;
+        _networkMonitor.StopWatching();
+    }
+
+    private void OnNetworkBecameAvailable(object? sender, EventArgs e)
+    {
+        _dispatch(() =>
+        {
+            if (!_watchingNetwork)
+                return;
+
+            StopWatchingForNetwork();
+            _ = RetryConnectionAsync();
+        });
     }
 
     partial void OnCurrentEpisodeStreamUriChanged(string? value)
@@ -1095,6 +1135,7 @@ public partial class MainViewModel : ViewModelBase
         IsConnected = false;
         _syncTimer?.Stop();
         _statusTimer?.Stop();
+        StopWatchingForNetwork();
         _downloads.Cancel();
         _configService.Save("", "");
         Stations.Clear();
@@ -1209,6 +1250,7 @@ public partial class MainViewModel : ViewModelBase
                 SaveOfflineSnapshot();
                 _statusPollFailures = 0;
                 ApplyStatusInterval();
+                StopWatchingForNetwork();
             }
             else
             {
@@ -1220,6 +1262,12 @@ public partial class MainViewModel : ViewModelBase
                 {
                     IsOffline = true;
                     OfflineMessage = "Server unavailable. Playing downloaded episodes.";
+                }
+
+                if (!_networkMonitor.IsOnline)
+                {
+                    _statusTimer?.Stop();
+                    WatchForNetwork();
                 }
             }
         }
@@ -1315,6 +1363,13 @@ public partial class MainViewModel : ViewModelBase
         // Do not poll while a station switch is in flight: a response for the
         // previous station would arrive after the switch and undo it.
         if (_isPollingStatus || !IsConnected || IsOffline || !_stationSwitchTask.IsCompleted) return;
+
+        if (!_networkMonitor.IsOnline)
+        {
+            _statusTimer?.Stop();
+            WatchForNetwork();
+            return;
+        }
 
         _isPollingStatus = true;
         try
