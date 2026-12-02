@@ -59,6 +59,7 @@ public partial class MainViewModel : ViewModelBase
     private DispatcherTimer? _syncTimer;
     private DispatcherTimer? _statusTimer;
     private bool _isPollingStatus;
+    private int _statusPollFailures;
     private DispatcherTimer? _refreshIndicatorTimer;
     private bool _isSyncingProgress;
     private DateTime _lastRefreshAt = DateTime.MinValue;
@@ -695,6 +696,8 @@ public partial class MainViewModel : ViewModelBase
             IsRefreshIndicatorVisible = false;
             _refreshIndicatorTimer.Stop();
         };
+
+        ApplyStatusInterval();
     }
 
     /// <summary>Exposed so tests can verify the timer is bound to the UI dispatcher.</summary>
@@ -851,6 +854,23 @@ public partial class MainViewModel : ViewModelBase
         {
             _syncTimer?.Stop();
         }
+
+        ApplyStatusInterval();
+    }
+
+    internal TimeSpan StatusInterval => _statusTimer?.Interval ?? TimeSpan.Zero;
+
+    internal int StatusPollFailures => _statusPollFailures;
+
+    private void ApplyStatusInterval()
+    {
+        if (_statusTimer is null)
+            return;
+
+        var baseSeconds = IsPlaying ? 15 : 60;
+        var exponent = Math.Min(_statusPollFailures, 4);
+        var seconds = Math.Min(300, baseSeconds * Math.Pow(2, exponent));
+        _statusTimer.Interval = TimeSpan.FromSeconds(seconds);
     }
 
     partial void OnCurrentEpisodeStreamUriChanged(string? value)
@@ -1187,6 +1207,8 @@ public partial class MainViewModel : ViewModelBase
                 // Never overwrite a good offline snapshot with the partial state
                 // of a failed refresh.
                 SaveOfflineSnapshot();
+                _statusPollFailures = 0;
+                ApplyStatusInterval();
             }
             else
             {
@@ -1297,7 +1319,13 @@ public partial class MainViewModel : ViewModelBase
         _isPollingStatus = true;
         try
         {
-            await RefreshStatusAsync(periodic: true);
+            var error = await RefreshStatusAsync(periodic: true);
+            if (error is null)
+                _statusPollFailures = 0;
+            else
+                _statusPollFailures = Math.Min(_statusPollFailures + 1, 4);
+
+            ApplyStatusInterval();
         }
         finally
         {
