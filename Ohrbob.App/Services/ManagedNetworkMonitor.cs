@@ -13,6 +13,8 @@ public sealed class ManagedNetworkMonitor : NetworkMonitorBase
     {
     }
 
+    protected override bool ProbeIsOnline() => ReadIsOnline();
+
     protected override void OnStartWatching()
     {
         try

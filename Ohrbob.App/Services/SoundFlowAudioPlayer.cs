@@ -83,6 +83,11 @@ public class SoundFlowAudioPlayer : IAudioPlayer
 
     private void OnPlaybackEnded(object? sender, EventArgs e)
     {
+        // A deferred end-of-stream from an old player can arrive after a station
+        // switch; never let it end the new session.
+        if (sender is not null && !ReferenceEquals(sender, _player))
+            return;
+
         // SoundFlow stops decoding at EOF but keeps reporting the final position.
         // Without clearing the playing flag the position timer would keep firing at
         // the end of the stream forever.
@@ -450,6 +455,12 @@ public class SoundFlowAudioPlayer : IAudioPlayer
         }
 
         cts?.Cancel();
+
+        // Detach synchronously: the deferred cleanup may run after a new player
+        // has been adopted, and Abort() can make the old player raise EOF.
+        if (player != null)
+            player.PlaybackEnded -= OnPlaybackEnded;
+
         bufferStream?.Abort();
 
         if (disposeLifecycle)
@@ -518,6 +529,7 @@ public class SoundFlowAudioPlayer : IAudioPlayer
 
         Log.Warning("Audio stream stalled; stopping playback");
         _suppressPlaybackEnded = true;
+        CurrentUrl = null;
         try
         {
             cts.Cancel();

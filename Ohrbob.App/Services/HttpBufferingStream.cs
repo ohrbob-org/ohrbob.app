@@ -77,6 +77,9 @@ public class HttpBufferingStream : Stream
             if (!_isBufferingEventFired)
             {
                 _isBufferingEventFired = true;
+                // Start the stall clock at the underrun, not at the last read
+                // before a pause/seek.
+                _lastProgressTicks = Environment.TickCount64;
                 _onBufferingChanged?.Invoke(true);
             }
 

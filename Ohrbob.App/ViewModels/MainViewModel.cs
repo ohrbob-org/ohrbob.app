@@ -589,13 +589,6 @@ public partial class MainViewModel : ViewModelBase
         }
 
         SetupTimers();
-
-        // Keep trying to push progress even if this initial sync failed (e.g. the
-        // car started the app before the network was up).
-        if (IsConnected)
-        {
-            _syncTimer?.Start();
-        }
     }
 
     private void OnPlayerOnPositionChanged(object? s, int pos)
@@ -830,7 +823,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 if (!string.IsNullOrEmpty(CurrentEpisodeStreamUri))
                 {
-                    if (_loadedStreamUri != CurrentEpisodeStreamUri)
+                    if (_loadedStreamUri != CurrentEpisodeStreamUri || _player.CurrentUrl is null)
                     {
                         _ = LoadAudioUrlAsync(CurrentEpisodeStreamUri);
                     }
@@ -877,7 +870,7 @@ public partial class MainViewModel : ViewModelBase
 
         var baseSeconds = IsPlaying ? 15 : 60;
         var exponent = Math.Min(_statusPollFailures, 4);
-        var seconds = Math.Min(300, baseSeconds * Math.Pow(2, exponent));
+        var seconds = exponent >= 4 ? 300 : baseSeconds * (1 << exponent);
         _statusTimer.Interval = TimeSpan.FromSeconds(seconds);
     }
 
@@ -1020,7 +1013,6 @@ public partial class MainViewModel : ViewModelBase
             ServerUrlInput = server;
             TokenInput = token;
             IsConnected = true;
-            _syncTimer?.Start();
             _ = InitializeAppAsync(keepConnectedOnFailure: true);
         }
         catch (Exception ex)
@@ -1879,6 +1871,8 @@ public partial class MainViewModel : ViewModelBase
 
         foreach (var item in PlaylistItems)
         {
+            // The persisted snapshot strips query/fragment from StreamUri, so
+            // compare the same shape to avoid rewriting on token-only changes.
             builder.Append("pl:").Append(item.EpisodeId).Append('|')
                 .Append(item.Title).Append('|')
                 .Append(item.Description).Append('|')

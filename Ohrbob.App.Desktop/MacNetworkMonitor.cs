@@ -24,6 +24,8 @@ public sealed class MacNetworkMonitor : NetworkMonitorBase
     {
     }
 
+    protected override bool ProbeIsOnline() => ReadOnline();
+
     protected override void OnStartWatching()
     {
         if (_started)

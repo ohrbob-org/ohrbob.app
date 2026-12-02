@@ -83,6 +83,14 @@ public class NetworkMonitorTests
         });
     }
 
+    [Test]
+    public void IsOnline_WhenNotWatching_UsesProbe()
+    {
+        var monitor = new TestMonitor(initialOnline: false) { ProbeOnline = true };
+
+        Assert.That(monitor.IsOnline, Is.True);
+    }
+
     private sealed class TestMonitor : NetworkMonitorBase
     {
         public TestMonitor(bool initialOnline) : base(initialOnline)
@@ -91,8 +99,11 @@ public class NetworkMonitorTests
 
         public int StartCalls { get; private set; }
         public int StopCalls { get; private set; }
+        public bool ProbeOnline { get; set; }
 
         public void SetOnline(bool online) => Update(online);
+
+        protected override bool ProbeIsOnline() => ProbeOnline;
 
         protected override void OnStartWatching() => StartCalls++;
 

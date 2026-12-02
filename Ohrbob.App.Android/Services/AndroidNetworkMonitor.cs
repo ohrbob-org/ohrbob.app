@@ -22,6 +22,8 @@ public sealed class AndroidNetworkMonitor : NetworkMonitorBase
         _callback = _manager is null ? null : new Callback(this);
     }
 
+    protected override bool ProbeIsOnline() => HasValidatedInternet();
+
     protected override void OnStartWatching()
     {
         if (_manager is null || _callback is null || _registered)

@@ -170,6 +170,48 @@ public class MainViewModelBatteryTests
         Assert.That(monitor.StopWatchingCalls, Is.EqualTo(1));
     }
 
+    [Test]
+    public void FreshlyConstructedPausedViewModel_DoesNotRunSyncTimer()
+    {
+        var config = new ConfigService(_tempConfigPath);
+        config.Save("https://example.com", "token");
+        var vm = new MainViewModel(config, new OhrbobClient(config, new SwitchableHttpHandler()),
+            null, new TestAudioPlayer(), a => a());
+
+        Assert.That(vm.IsSyncTimerEnabled, Is.False);
+    }
+
+    [Test]
+    public async Task Playing_WhenPlayerUrlWasCleared_Reloads()
+    {
+        var player = new TestAudioPlayer();
+        var config = new ConfigService(_tempConfigPath);
+        var vm = new MainViewModel(config, null, null, player, a => a());
+        vm.CurrentEpisodeStreamUri = "https://audio/ep1";
+        await WaitUntilAsync(() => player.LoadCount == 1, TimeSpan.FromSeconds(2));
+
+        player.ClearCurrentUrl();
+        vm.IsPlaying = true;
+        await WaitUntilAsync(() => player.LoadCount == 2, TimeSpan.FromSeconds(2));
+
+        Assert.That(player.LoadCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void Pause_SavesFinalPosition()
+    {
+        var store = new CountingOfflineStateService(_tempOfflinePath);
+        var vm = CreateVm(store);
+        vm.IsPlaying = true;
+        vm.PositionSeconds = 77;
+
+        vm.IsPlaying = false;
+
+        var saved = new OfflineStateService(_tempOfflinePath).Load();
+        Assert.That(saved, Is.Not.Null);
+        Assert.That(saved!.StationStates["s1"].PositionSeconds, Is.EqualTo(77));
+    }
+
     private MainViewModel CreateVm(OfflineStateService store)
     {
         var config = new ConfigService(_tempConfigPath);

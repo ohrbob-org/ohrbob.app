@@ -22,6 +22,17 @@ public class PlaybackDeviceLifetimeTests
     }
 
     [Test]
+    public async Task Construction_DoesNotStartDevice()
+    {
+        var device = new FakeDevice();
+        using var lifetime = new PlaybackDeviceLifetime(device);
+
+        await Task.Delay(50);
+
+        Assert.That(device.StartCount, Is.Zero);
+    }
+
+    [Test]
     public async Task RequestStop_StopsRunningDevice()
     {
         var device = new FakeDevice();

@@ -11,32 +11,34 @@ namespace Ohrbob.App.iOS;
 /// </summary>
 public sealed class AppleNetworkMonitor : NetworkMonitorBase
 {
-    private readonly NWPathMonitor _monitor;
-    private bool _started;
+    private NWPathMonitor? _monitor;
 
     public AppleNetworkMonitor() : base(false)
     {
-        _monitor = new NWPathMonitor();
-        _monitor.SetUpdatedHandler(OnPathUpdated);
     }
 
     protected override void OnStartWatching()
     {
-        if (_started)
-            return;
+        // Keep one monitor alive instead of cancelling it: NWPathMonitor is
+        // one-shot after Cancel(), and a live monitor also keeps IsOnline
+        // accurate between watch cycles.
+        if (_monitor is null)
+        {
+            _monitor = new NWPathMonitor();
+            _monitor.SetUpdatedHandler(OnPathUpdated);
+            _monitor.Start(DispatchQueue.DefaultGlobalQueue);
+        }
 
-        _started = true;
-        _monitor.Start(DispatchQueue.DefaultGlobalQueue);
+        Update(_monitor.CurrentPath.Status == NWPathStatus.Satisfied);
     }
 
     protected override void OnStopWatching()
     {
-        if (!_started)
-            return;
-
-        _started = false;
-        _monitor.Cancel();
+        // Intentionally keep the monitor running; it is event-driven and cheap.
     }
+
+    protected override bool ProbeIsOnline()
+        => _monitor?.CurrentPath.Status == NWPathStatus.Satisfied;
 
     private void OnPathUpdated(NWPath path)
     {

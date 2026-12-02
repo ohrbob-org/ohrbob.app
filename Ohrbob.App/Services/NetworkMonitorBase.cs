@@ -12,12 +12,10 @@ public abstract class NetworkMonitorBase : INetworkMonitor
     private readonly object _gate = new();
     private bool _online;
     private bool _watching;
-    private bool _hasState;
 
     protected NetworkMonitorBase(bool initialOnline)
     {
         _online = initialOnline;
-        _hasState = true;
     }
 
     public bool IsOnline
@@ -25,7 +23,20 @@ public abstract class NetworkMonitorBase : INetworkMonitor
         get
         {
             lock (_gate)
-                return _online;
+            {
+                if (_watching)
+                    return _online;
+            }
+
+            try
+            {
+                return ProbeIsOnline();
+            }
+            catch (Exception)
+            {
+                lock (_gate)
+                    return _online;
+            }
         }
     }
 
@@ -79,18 +90,18 @@ public abstract class NetworkMonitorBase : INetworkMonitor
             var wasOnline = _online;
             _online = online;
 
-            if (!_hasState)
-            {
-                _hasState = true;
-                return;
-            }
-
             if (_watching && !wasOnline && online)
                 handler = NetworkBecameAvailable;
         }
 
         handler?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>
+    /// Queried when no native callback is registered, so <see cref="IsOnline"/>
+    /// is not stale between watch cycles.
+    /// </summary>
+    protected virtual bool ProbeIsOnline() => _online;
 
     protected abstract void OnStartWatching();
 

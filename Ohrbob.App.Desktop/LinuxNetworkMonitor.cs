@@ -21,11 +21,14 @@ public sealed class LinuxNetworkMonitor : NetworkMonitorBase
     private DBusConnection? _connection;
     private IDisposable? _watch;
     private bool _started;
+    private bool _starting;
     private bool _usingFallback;
 
     public LinuxNetworkMonitor() : base(NetworkInterface.GetIsNetworkAvailable())
     {
     }
+
+    protected override bool ProbeIsOnline() => NetworkInterface.GetIsNetworkAvailable();
 
     protected override void OnStartWatching()
     {
@@ -33,6 +36,10 @@ public sealed class LinuxNetworkMonitor : NetworkMonitorBase
             return;
 
         _started = true;
+        if (_starting)
+            return;
+
+        _starting = true;
         _ = StartAsync();
     }
 
@@ -76,6 +83,10 @@ public sealed class LinuxNetworkMonitor : NetworkMonitorBase
             _fallback.NetworkBecameAvailable += OnFallbackAvailable;
             _fallback.StartWatching();
             Update(_fallback.IsOnline);
+        }
+        finally
+        {
+            _starting = false;
         }
     }
 

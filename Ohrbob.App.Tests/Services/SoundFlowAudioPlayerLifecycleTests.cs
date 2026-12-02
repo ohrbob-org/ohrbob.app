@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Ohrbob.App.Services;
@@ -78,6 +79,59 @@ public class SoundFlowAudioPlayerLifecycleTests
         player.Dispose();
         buffer.Dispose();
         try { File.Delete(path); } catch { }
+    }
+
+    [Test]
+    public void OnPlaybackEnded_FromStaleSender_IsIgnored()
+    {
+        var player = new SoundFlowAudioPlayer();
+        var lifetime = new FakeLifetime();
+        SetField(player, "_deviceLifetime", lifetime);
+        var ended = 0;
+        player.PlaybackEnded += (_, _) => ended++;
+
+        InvokePrivate(player, "OnPlaybackEnded", new object(), EventArgs.Empty);
+
+        Assert.That(lifetime.StopRequests, Is.Zero);
+        Assert.That(ended, Is.Zero);
+        player.Dispose();
+    }
+
+    [Test]
+    public void HandleStalledStream_ClearsCurrentUrl()
+    {
+        var player = new SoundFlowAudioPlayer();
+        SetField(player, "_deviceLifetime", new FakeLifetime());
+        SetField(player, "<CurrentUrl>k__BackingField", "https://audio/one");
+        using var cts = new CancellationTokenSource();
+
+        InvokePrivate(player, "HandleStalledStream", 0, cts);
+
+        Assert.That(player.CurrentUrl, Is.Null);
+        Assert.That(cts.IsCancellationRequested, Is.True);
+        player.Dispose();
+    }
+
+    [Test]
+    public async Task WaitForPendingTeardownAsync_WaitsForRelease()
+    {
+        var player = new SoundFlowAudioPlayer();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        SetField(player, "_pendingTeardown", release.Task);
+
+        var wait = InvokePrivateTask(player, "WaitForPendingTeardownAsync");
+        Assert.That(wait.IsCompleted, Is.False);
+
+        release.TrySetResult();
+        await wait.WaitAsync(TimeSpan.FromSeconds(1));
+        player.Dispose();
+    }
+
+    private static Task InvokePrivateTask(SoundFlowAudioPlayer player, string name, params object?[] args)
+    {
+        var method = typeof(SoundFlowAudioPlayer).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, $"missing method {name}");
+        return (Task)method!.Invoke(player, args)!;
     }
 
     private static void InvokePrivate(SoundFlowAudioPlayer player, string name, params object?[] args)
