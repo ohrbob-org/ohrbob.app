@@ -297,7 +297,7 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnIsUpNextOpenChanged(bool value)
     {
-        TryRecoverOnNavigation();
+        TryRecoverOnUserAction();
 
         if (!value || !IsConnected || IsOffline) return;
 
@@ -364,7 +364,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (station?.Station?.Id is not { } stationId) return;
 
-        TryRecoverOnNavigation();
+        TryRecoverOnUserAction();
 
         // Request the new station first; the zoom waits for its player and
         // playlist data so the old station's content never flashes.
@@ -416,7 +416,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ShowStations()
     {
-        TryRecoverOnNavigation();
+        TryRecoverOnUserAction();
 
         // Backing out while a station is still loading must not zoom in later.
         _openStationGeneration++;
@@ -433,7 +433,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ShowPlaylist()
     {
-        TryRecoverOnNavigation();
+        TryRecoverOnUserAction();
         IsPlaylistOpen = true;
     }
 
@@ -443,7 +443,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void OpenSettings()
     {
-        TryRecoverOnNavigation();
+        TryRecoverOnUserAction();
         SettingsStation = SelectedStation;
         if (SelectedStation?.Station?.Id is { } stationId)
             RestoreStationOptions(stationId);
@@ -458,7 +458,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (station?.Station?.Id is not { } stationId) return;
 
-        TryRecoverOnNavigation();
+        TryRecoverOnUserAction();
         SettingsStation = station;
         RestoreStationOptions(stationId);
         IsEpisodeActionsOpen = false;
@@ -478,7 +478,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (item is null) return;
 
-        TryRecoverOnNavigation();
+        TryRecoverOnUserAction();
         SelectedEpisodeForActions = item;
         IsSettingsOpen = false;
         IsEpisodeActionsOpen = true;
@@ -845,6 +845,9 @@ public partial class MainViewModel : ViewModelBase
 
         if (_isUpdatingStateFromPlayer) return;
 
+        if (value && !IsOffline)
+            TryRecoverOnUserAction();
+
         try
         {
             if (value)
@@ -989,8 +992,8 @@ public partial class MainViewModel : ViewModelBase
         _reconnectAttempts = 0;
     }
 
-    /// <summary>Retries promptly when the user moves around the app, not just on a timer.</summary>
-    private void TryRecoverOnNavigation()
+    /// <summary>Retries promptly when the user acts in the app, not just on a timer.</summary>
+    private void TryRecoverOnUserAction()
     {
         if (!HasConnectionError && !IsOffline)
             return;
@@ -2340,6 +2343,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void TogglePlay()
     {
+        TryRecoverOnUserAction();
         if (string.IsNullOrEmpty(CurrentEpisodeStreamUri)) return;
         IsPlaying = !IsPlaying;
         _configService.Save(_configService.ServerUrl ?? "", _configService.StreamToken ?? "", doNotAutoPlay: !IsPlaying);
@@ -2348,12 +2352,14 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void SeekBack()
     {
+        TryRecoverOnUserAction();
         PositionSeconds = Math.Max(0, PositionSeconds - 15);
     }
 
     [RelayCommand]
     private void SeekForward()
     {
+        TryRecoverOnUserAction();
         // Duration is 0 until the stream has been probed; don't clamp a forward
         // seek to the start in that window.
         PositionSeconds = DurationSeconds > 0
@@ -2369,6 +2375,8 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task<bool> SkipAsync(Func<Task> navigate)
     {
+        TryRecoverOnUserAction();
+
         // Playback-end, buttons and media controls can all ask for a skip; only
         // one request at a time may run, otherwise a failed skip can pile up
         // overlapping network calls and audio loads.

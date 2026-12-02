@@ -238,6 +238,21 @@ public class MainViewModelBatteryTests
     }
 
     [Test]
+    public async Task PlayPause_WhenOfflineAndOnline_TriggersRetry()
+    {
+        var handler = new SwitchableHttpHandler { Fail = true };
+        var monitor = new FakeNetworkMonitor { IsOnline = true };
+        var vm = CreateNetworkVm(handler, monitor);
+        await vm.RetryConnectionAsync();
+
+        handler.Fail = false;
+        vm.TogglePlayCommand.Execute(null);
+
+        await handler.SuccessSignal.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.That(vm.IsReconnectTimerEnabled, Is.False);
+    }
+
+    [Test]
     public async Task Disconnect_StopsReconnectTimer()
     {
         var handler = new SwitchableHttpHandler { Fail = true };
