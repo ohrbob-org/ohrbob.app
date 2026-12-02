@@ -62,6 +62,11 @@ public partial class MainViewModel : ViewModelBase
     private DispatcherTimer? _statusTimer;
     private bool _isPollingStatus;
     private int _statusPollFailures;
+    private DispatcherTimer? _reconnectTimer;
+    private int _reconnectAttempts;
+    private bool _isReconnecting;
+    private DateTime _lastNavigationReconnectAt = DateTime.MinValue;
+    private static readonly TimeSpan NavigationReconnectCooldown = TimeSpan.FromSeconds(5);
     private DispatcherTimer? _refreshIndicatorTimer;
     private bool _isSyncingProgress;
     private DateTime _lastRefreshAt = DateTime.MinValue;
@@ -292,6 +297,8 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnIsUpNextOpenChanged(bool value)
     {
+        TryRecoverOnNavigation();
+
         if (!value || !IsConnected || IsOffline) return;
 
         // Let the panel start sliding in, then fetch the newest queue. Only the
@@ -357,6 +364,8 @@ public partial class MainViewModel : ViewModelBase
     {
         if (station?.Station?.Id is not { } stationId) return;
 
+        TryRecoverOnNavigation();
+
         // Request the new station first; the zoom waits for its player and
         // playlist data so the old station's content never flashes.
         SelectedStation = station;
@@ -407,6 +416,8 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ShowStations()
     {
+        TryRecoverOnNavigation();
+
         // Backing out while a station is still loading must not zoom in later.
         _openStationGeneration++;
         IsStationLoading = false;
@@ -420,7 +431,11 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ShowPlaylist() => IsPlaylistOpen = true;
+    private void ShowPlaylist()
+    {
+        TryRecoverOnNavigation();
+        IsPlaylistOpen = true;
+    }
 
     [RelayCommand]
     private void HidePlaylist() => IsPlaylistOpen = false;
@@ -428,6 +443,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void OpenSettings()
     {
+        TryRecoverOnNavigation();
         SettingsStation = SelectedStation;
         if (SelectedStation?.Station?.Id is { } stationId)
             RestoreStationOptions(stationId);
@@ -442,6 +458,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (station?.Station?.Id is not { } stationId) return;
 
+        TryRecoverOnNavigation();
         SettingsStation = station;
         RestoreStationOptions(stationId);
         IsEpisodeActionsOpen = false;
@@ -461,6 +478,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (item is null) return;
 
+        TryRecoverOnNavigation();
         SelectedEpisodeForActions = item;
         IsSettingsOpen = false;
         IsEpisodeActionsOpen = true;
@@ -567,6 +585,8 @@ public partial class MainViewModel : ViewModelBase
         if (Avalonia.Controls.Design.IsDesignMode)
             return;
 
+        SetupTimers();
+
         if (!string.IsNullOrEmpty(_configService.ServerUrl) && !string.IsNullOrEmpty(_configService.StreamToken))
         {
             ServerUrlInput = _configService.ServerUrl;
@@ -587,8 +607,6 @@ public partial class MainViewModel : ViewModelBase
 
             _ = InitializeAppAsync(keepConnectedOnFailure: true);
         }
-
-        SetupTimers();
     }
 
     private void OnPlayerOnPositionChanged(object? s, int pos)
@@ -694,6 +712,12 @@ public partial class MainViewModel : ViewModelBase
             _refreshIndicatorTimer.Stop();
         };
 
+        _reconnectTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread)
+        {
+            Interval = TimeSpan.FromSeconds(15)
+        };
+        _reconnectTimer.Tick += async (s, e) => await TryReconnectNowAsync();
+
         ApplyStatusInterval();
     }
 
@@ -705,6 +729,10 @@ public partial class MainViewModel : ViewModelBase
     internal bool IsStatusTimerEnabled => _statusTimer?.IsEnabled == true;
 
     internal bool IsWatchingNetwork => _watchingNetwork;
+
+    internal bool IsReconnectTimerEnabled => _reconnectTimer?.IsEnabled == true;
+
+    internal TimeSpan ReconnectInterval => _reconnectTimer?.Interval ?? TimeSpan.Zero;
 
     /// <summary>
     /// Pushes the local playhead to the server. The periodic timer and an explicit
@@ -902,8 +930,85 @@ public partial class MainViewModel : ViewModelBase
                 return;
 
             StopWatchingForNetwork();
-            _ = RetryConnectionAsync();
+            _ = TryReconnectNowAsync();
         });
+    }
+
+    internal async Task TryReconnectNowAsync()
+    {
+        if (_isReconnecting)
+            return;
+
+        if (string.IsNullOrEmpty(_configService.ServerUrl) || string.IsNullOrEmpty(_configService.StreamToken))
+            return;
+
+        _isReconnecting = true;
+        _reconnectTimer?.Stop();
+        try
+        {
+            await RetryConnectionAsync();
+        }
+        finally
+        {
+            _isReconnecting = false;
+        }
+    }
+
+    private void ScheduleReconnect()
+    {
+        if (_reconnectTimer is null)
+            return;
+
+        if (string.IsNullOrEmpty(_configService.ServerUrl) || string.IsNullOrEmpty(_configService.StreamToken))
+            return;
+
+        if (!_networkMonitor.IsOnline)
+        {
+            _reconnectTimer.Stop();
+            WatchForNetwork();
+            return;
+        }
+
+        _reconnectAttempts = Math.Min(_reconnectAttempts + 1, 5);
+        var seconds = _reconnectAttempts switch
+        {
+            1 => 15,
+            2 => 30,
+            3 => 60,
+            4 => 120,
+            _ => 300
+        };
+
+        _reconnectTimer.Interval = TimeSpan.FromSeconds(seconds);
+        _reconnectTimer.Start();
+    }
+
+    private void StopReconnectTimer()
+    {
+        _reconnectTimer?.Stop();
+        _reconnectAttempts = 0;
+    }
+
+    /// <summary>Retries promptly when the user moves around the app, not just on a timer.</summary>
+    private void TryRecoverOnNavigation()
+    {
+        if (!HasConnectionError && !IsOffline)
+            return;
+
+        if (!_networkMonitor.IsOnline)
+        {
+            WatchForNetwork();
+            return;
+        }
+
+        if (_isReconnecting)
+            return;
+
+        if (DateTime.UtcNow - _lastNavigationReconnectAt < NavigationReconnectCooldown)
+            return;
+
+        _lastNavigationReconnectAt = DateTime.UtcNow;
+        _ = TryReconnectNowAsync();
     }
 
     partial void OnCurrentEpisodeStreamUriChanged(string? value)
@@ -1128,6 +1233,7 @@ public partial class MainViewModel : ViewModelBase
         _syncTimer?.Stop();
         _statusTimer?.Stop();
         StopWatchingForNetwork();
+        StopReconnectTimer();
         _downloads.Cancel();
         _configService.Save("", "");
         Stations.Clear();
@@ -1243,6 +1349,7 @@ public partial class MainViewModel : ViewModelBase
                 _statusPollFailures = 0;
                 ApplyStatusInterval();
                 StopWatchingForNetwork();
+                StopReconnectTimer();
             }
             else
             {
@@ -1259,7 +1366,12 @@ public partial class MainViewModel : ViewModelBase
                 if (!_networkMonitor.IsOnline)
                 {
                     _statusTimer?.Stop();
+                    StopReconnectTimer();
                     WatchForNetwork();
+                }
+                else
+                {
+                    ScheduleReconnect();
                 }
             }
         }

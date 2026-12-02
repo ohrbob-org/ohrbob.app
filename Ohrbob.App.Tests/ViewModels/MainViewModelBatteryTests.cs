@@ -182,6 +182,75 @@ public class MainViewModelBatteryTests
     }
 
     [Test]
+    public async Task FailedOnlineReconnect_SchedulesAutomaticRetry()
+    {
+        var handler = new SwitchableHttpHandler { Fail = true };
+        var monitor = new FakeNetworkMonitor { IsOnline = true };
+        var vm = CreateNetworkVm(handler, monitor);
+
+        await vm.RetryConnectionAsync();
+
+        Assert.That(vm.IsReconnectTimerEnabled, Is.True);
+        Assert.That(vm.ReconnectInterval, Is.EqualTo(TimeSpan.FromSeconds(15)));
+    }
+
+    [Test]
+    public async Task FailedAutomaticRetry_BacksOff()
+    {
+        var handler = new SwitchableHttpHandler { Fail = true };
+        var monitor = new FakeNetworkMonitor { IsOnline = true };
+        var vm = CreateNetworkVm(handler, monitor);
+
+        await vm.RetryConnectionAsync();
+        await vm.TryReconnectNowAsync();
+
+        Assert.That(vm.ReconnectInterval, Is.EqualTo(TimeSpan.FromSeconds(30)));
+    }
+
+    [Test]
+    public async Task SuccessfulAutomaticRetry_StopsTimerAndClearsError()
+    {
+        var handler = new SwitchableHttpHandler { Fail = true };
+        var monitor = new FakeNetworkMonitor { IsOnline = true };
+        var vm = CreateNetworkVm(handler, monitor);
+        await vm.RetryConnectionAsync();
+
+        handler.Fail = false;
+        await vm.TryReconnectNowAsync();
+
+        Assert.That(vm.IsReconnectTimerEnabled, Is.False);
+        Assert.That(vm.HasConnectionError, Is.False);
+    }
+
+    [Test]
+    public async Task Navigation_WhenOfflineAndOnline_TriggersRetry()
+    {
+        var handler = new SwitchableHttpHandler { Fail = true };
+        var monitor = new FakeNetworkMonitor { IsOnline = true };
+        var vm = CreateNetworkVm(handler, monitor);
+        await vm.RetryConnectionAsync();
+
+        handler.Fail = false;
+        vm.ShowStationsCommand.Execute(null);
+
+        await handler.SuccessSignal.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.That(vm.IsReconnectTimerEnabled, Is.False);
+    }
+
+    [Test]
+    public async Task Disconnect_StopsReconnectTimer()
+    {
+        var handler = new SwitchableHttpHandler { Fail = true };
+        var monitor = new FakeNetworkMonitor { IsOnline = true };
+        var vm = CreateNetworkVm(handler, monitor);
+        await vm.RetryConnectionAsync();
+
+        vm.DisconnectCommand.Execute(null);
+
+        Assert.That(vm.IsReconnectTimerEnabled, Is.False);
+    }
+
+    [Test]
     public async Task Playing_WhenPlayerUrlWasCleared_Reloads()
     {
         var player = new TestAudioPlayer();
