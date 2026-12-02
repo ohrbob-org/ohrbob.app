@@ -13,6 +13,11 @@ using Ohrbob.App.Services;
 using Camera = Android.Hardware.Camera;
 using SurfaceTexture = Android.Graphics.SurfaceTexture;
 
+// The legacy Android camera API is deprecated in favour of CameraX. Migrating
+// the QR scanner to CameraX is a separate, device-verified change; keep these
+// known warnings out of the build until that migration happens.
+#pragma warning disable CS0618
+
 namespace Ohrbob.App.Android;
 
 public sealed class AndroidQrScanner : IQrScanner
@@ -262,6 +267,7 @@ public sealed class QrScannerActivity : Activity, TextureView.ISurfaceTextureLis
     protected override void OnDestroy()
     {
         StopCamera();
+        AndroidQrScanner.Complete(null);
         Current = null;
         base.OnDestroy();
     }
@@ -283,10 +289,6 @@ public sealed class QrScannerActivity : Activity, TextureView.ISurfaceTextureLis
             _camera = null;
         }
     }
-    
-    public override void OnBackPressed()
-    {
-        AndroidQrScanner.Complete(null);
-        base.OnBackPressed();
-    }
 }
+
+#pragma warning restore CS0618

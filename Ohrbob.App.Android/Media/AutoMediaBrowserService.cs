@@ -7,6 +7,11 @@ using Android.Support.V4.Media;
 using Android.Support.V4.Media.Session;
 using Ohrbob.App.Services;
 
+// AndroidX media-browser compat is deprecated in favour of Media3. Migrating
+// the Android Auto browser to Media3 is a separate, device-verified change;
+// keep these known warnings out of the build until that migration happens.
+#pragma warning disable CS0618
+
 namespace Ohrbob.App.Android.Media;
 
 [Service(Exported = true)]
@@ -226,3 +231,4 @@ public sealed class AutoMediaBrowserService : MediaBrowserServiceCompat
         result.SendResult(new Java.Util.ArrayList(items));
     }
 }
+#pragma warning restore CS0618
