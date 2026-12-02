@@ -73,7 +73,7 @@ public partial class MainViewModel : ViewModelBase
     private static readonly TimeSpan RefreshCooldown = TimeSpan.FromSeconds(10);
     private bool _isUpdatingPositionFromPlayer;
     private bool _isUpdatingStateFromPlayer;
-    private bool _suppressPlayerLoadForExternalPlayback;
+    private string? _externalPlaybackStationId;
     private bool _isSkipping;
     private bool _suppressBufferSave;
     private bool _suppressPrefetchSave;
@@ -385,7 +385,7 @@ public partial class MainViewModel : ViewModelBase
         if (station is null)
             return null;
 
-        _suppressPlayerLoadForExternalPlayback = true;
+        _externalPlaybackStationId = stationId;
         try
         {
             OpenStation(station);
@@ -400,11 +400,12 @@ public partial class MainViewModel : ViewModelBase
                 CurrentEpisodeStreamUri,
                 CurrentEpisodeTitle,
                 SelectedStation?.Station?.Name,
-                CurrentEpisodeCoverUrl);
+                CurrentEpisodeCoverUrl,
+                PositionSeconds);
         }
         finally
         {
-            _suppressPlayerLoadForExternalPlayback = false;
+            _externalPlaybackStationId = null;
         }
     }
 
@@ -817,6 +818,12 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _lastSyncedPosition = value;
+
+        if (!_isUpdatingPositionFromPlayer && !IsPlaying)
+        {
+            SaveOfflineSnapshotIfChanged();
+            _ = SyncProgressAsync(allowPaused: true);
+        }
     }
 
     private async Task LoadAudioUrlAsync(string url)
@@ -878,7 +885,8 @@ public partial class MainViewModel : ViewModelBase
         if (value && !IsOffline)
             TryRecoverOnUserAction();
 
-        if (_suppressPlayerLoadForExternalPlayback)
+        if (_externalPlaybackStationId is { } externalStationId &&
+            externalStationId == SelectedStation?.Station?.Id)
             return;
 
         try
@@ -1057,7 +1065,8 @@ public partial class MainViewModel : ViewModelBase
 
             if (!string.IsNullOrEmpty(value))
             {
-                if (_suppressPlayerLoadForExternalPlayback)
+                if (_externalPlaybackStationId is { } externalStationId &&
+                    externalStationId == SelectedStation?.Station?.Id)
                 {
                     // Media3 owns the item for this selection; do not load it a
                     // second time from the ViewModel.

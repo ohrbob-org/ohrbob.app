@@ -26,6 +26,7 @@ public sealed class Media3LibraryService : MediaLibraryService
 
         var host = Media3SessionHost.EnsureCreated(this);
         AddSession(host.Session);
+        SetForegroundServiceTimeoutMs(0);
 
         var viewModel = App.SharedViewModel ??= new MainViewModel();
         App.SharedMediaSession ??= new MediaSessionCoordinator(viewModel, host.Service);
@@ -44,6 +45,9 @@ public sealed class Media3LibraryService : MediaLibraryService
     {
         if (App.SharedViewModel is { } viewModel)
             viewModel.Stations.CollectionChanged -= OnStationsChanged;
+
+        if (Media3SessionHost.Current is { } host)
+            RemoveSession(host.Session);
 
         base.OnDestroy();
     }

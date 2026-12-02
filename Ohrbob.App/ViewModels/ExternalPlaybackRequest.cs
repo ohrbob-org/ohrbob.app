@@ -5,4 +5,5 @@ internal sealed record ExternalPlaybackRequest(
     string StreamUri,
     string Title,
     string? Artist,
-    string? CoverUrl);
+    string? CoverUrl,
+    int PositionSeconds);

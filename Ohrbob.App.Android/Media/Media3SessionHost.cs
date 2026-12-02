@@ -1,3 +1,4 @@
+using Android.App;
 using System.Collections.Generic;
 using System;
 using Android.Content;
@@ -22,6 +23,8 @@ internal sealed class Media3SessionHost
     private static readonly object Gate = new();
     private static Media3SessionHost? _instance;
 
+    public static Media3SessionHost? Current => _instance;
+
     private readonly IExoPlayer _player;
 
     private Media3SessionHost(Context context)
@@ -42,7 +45,15 @@ internal sealed class Media3SessionHost
             () => Dispatch(vm => vm.SkipToPreviousCommand.Execute(null)),
             delta => Dispatch(vm => vm.PositionSeconds = Math.Max(0, vm.PositionSeconds + delta)));
 
+        var sessionIntent = new Intent(context, typeof(MainActivity));
+        sessionIntent.SetFlags(global::Android.Content.ActivityFlags.SingleTop |
+                               global::Android.Content.ActivityFlags.ClearTop);
+        var sessionActivity = PendingIntent.GetActivity(
+            context, 0, sessionIntent,
+            PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+
         var session = new MediaLibrarySession.Builder(context, bridge, new Media3LibraryCallback())
+            .SetSessionActivity(sessionActivity)
             .SetMediaButtonPreferences(BuildMediaButtons())
             .Build() ?? throw new InvalidOperationException("Could not create the Media3 session");
 

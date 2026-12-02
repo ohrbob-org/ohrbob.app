@@ -61,6 +61,16 @@ internal sealed class ExoPlayerAudioPlayer : IAudioPlayer
     /// <summary>Raised immediately before playback starts, so the host can start its service.</summary>
     public Action? PlaybackStarting { get; set; }
 
+    /// <summary>Called when Media3 itself selected and prepared the current item.</summary>
+    internal void AdoptExternalItem(string url)
+    {
+        CurrentUrl = url;
+        _ended = false;
+        _lastPosition = -1;
+        _lastDuration = -1;
+        StartPolling();
+    }
+
     public event EventHandler<int>? PositionChanged;
     public event EventHandler<int>? DurationChanged;
     public event EventHandler<bool>? PlaybackStateChanged;

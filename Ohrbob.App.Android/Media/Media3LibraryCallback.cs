@@ -28,10 +28,6 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
         MediaSession.ControllerInfo? browser,
         LibraryParams? @params)
     {
-        var viewModel = App.SharedViewModel;
-        if (viewModel is null || !HasConnection())
-            return Future(LibraryResult.OfItem(Media3LibraryMapper.BuildSetupRequired(), null));
-
         return Future(LibraryResult.OfItem(Media3LibraryMapper.BuildRoot(), null));
     }
 
@@ -44,16 +40,18 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
         LibraryParams? @params)
     {
         if (parentId != Media3LibraryMapper.RootId)
-            return FutureForItems(Array.Empty<MediaItem>());
+            return Future(LibraryResult.OfItemList(new List<MediaItem>(), null));
 
         var viewModel = App.SharedViewModel;
         if (viewModel is null || !HasConnection())
-            return Future(LibraryResult.OfItem(Media3LibraryMapper.BuildSetupRequired(), null));
+            return Future(LibraryResult.OfItemList(
+                new List<MediaItem> { Media3LibraryMapper.BuildSetupRequired() }, null));
 
         if (viewModel.Stations.Count == 0)
         {
             RetryOnce(viewModel);
-            return Future(LibraryResult.OfItem(Media3LibraryMapper.BuildLoading(), null));
+            return Future(LibraryResult.OfItemList(
+                new List<MediaItem> { Media3LibraryMapper.BuildLoading() }, null));
         }
 
         var items = viewModel.Stations
@@ -69,11 +67,15 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
         MediaSession.ControllerInfo? browser,
         string? mediaId)
     {
-        var viewModel = App.SharedViewModel;
-        if (viewModel is null || mediaId is null)
+        if (mediaId == Media3LibraryMapper.RootId)
+            return Future(LibraryResult.OfItem(Media3LibraryMapper.BuildRoot(), null));
+        if (mediaId == Media3LibraryMapper.SetupRequiredId)
+            return Future(LibraryResult.OfItem(Media3LibraryMapper.BuildSetupRequired(), null));
+        if (mediaId == Media3LibraryMapper.LoadingId)
             return Future(LibraryResult.OfItem(Media3LibraryMapper.BuildLoading(), null));
 
-        var station = viewModel.Stations.FirstOrDefault(s =>
+        var viewModel = App.SharedViewModel;
+        var station = viewModel?.Stations.FirstOrDefault(s =>
             string.Equals(s.Station?.Id, mediaId, StringComparison.Ordinal));
         return Future(station is null
             ? LibraryResult.OfItem(Media3LibraryMapper.BuildLoading(), null)
@@ -86,13 +88,13 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
         IList<MediaItem>? mediaItems,
         int startIndex,
         long startPositionMs)
-        => ResolveItems(mediaItems);
+        => ResolveItems(mediaItems, setItems: true, startIndex, startPositionMs);
 
     public IListenableFuture? OnAddMediaItems(
         MediaSession? mediaSession,
         MediaSession.ControllerInfo? controller,
         IList<MediaItem>? mediaItems)
-        => ResolveItems(mediaItems);
+        => ResolveItems(mediaItems, setItems: false, 0, 0);
 
     public IListenableFuture? OnSearch(
         MediaLibrarySession? session,
@@ -115,13 +117,13 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
         MediaSession.ControllerInfo? browser,
         string? parentId,
         LibraryParams? @params)
-        => Future(LibraryResult.OfItemList(new List<MediaItem>(), null));
+        => Future(LibraryResult.OfVoid(null));
 
     public IListenableFuture? OnUnsubscribe(
         MediaLibrarySession? session,
         MediaSession.ControllerInfo? browser,
         string? parentId)
-        => Future(LibraryResult.OfItemList(new List<MediaItem>(), null));
+        => Future(LibraryResult.OfVoid(null));
 
     public MediaSession.ConnectionResult? OnConnect(
         MediaSession? session,
@@ -199,18 +201,26 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
         Rating? rating)
         => Future(new SessionResult(SessionResult.ResultErrorNotSupported));
 
-    private IListenableFuture ResolveItems(IList<MediaItem>? mediaItems)
+    private IListenableFuture ResolveItems(
+        IList<MediaItem>? mediaItems, bool setItems, int startIndex, long startPositionMs)
     {
         var future = ResolvableFuture.Create()!;
-        _ = ResolveItemsAsync(mediaItems, future);
+        _ = ResolveItemsAsync(mediaItems, future, setItems, startIndex, startPositionMs);
         return future;
     }
 
-    private async Task ResolveItemsAsync(IList<MediaItem>? mediaItems, ResolvableFuture future)
+    private async Task ResolveItemsAsync(
+        IList<MediaItem>? mediaItems,
+        ResolvableFuture future,
+        bool setItems,
+        int startIndex,
+        long startPositionMs)
     {
         try
         {
-            var resolved = new Java.Util.ArrayList();
+            var resolved = new List<MediaItem>();
+            var resolvedStartIndex = startIndex;
+            var resolvedStartPositionMs = startPositionMs;
             if (mediaItems is not null)
             {
                 foreach (var item in mediaItems)
@@ -224,6 +234,9 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
                         if (request is not null)
                         {
                             resolved.Add(Media3LibraryMapper.BuildStream(request));
+                            resolvedStartIndex = 0;
+                            resolvedStartPositionMs = request.PositionSeconds * 1000L;
+                            Media3SessionHost.Current?.AudioPlayer.AdoptExternalItem(request.StreamUri);
                             continue;
                         }
                     }
@@ -232,12 +245,33 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
                 }
             }
 
-            future.Set(resolved);
+            if (setItems)
+            {
+                future.Set(new MediaSession.MediaItemsWithStartPosition(
+                    resolved,
+                    resolved.Count == 0 ? 0 : resolvedStartIndex,
+                    resolvedStartPositionMs));
+            }
+            else
+            {
+                future.Set(ToJavaList(resolved));
+            }
         }
         catch (Exception)
         {
-            future.Set(new Java.Util.ArrayList());
+            if (setItems)
+                future.Set(new MediaSession.MediaItemsWithStartPosition(new List<MediaItem>(), 0, 0));
+            else
+                future.Set(new Java.Util.ArrayList());
         }
+    }
+
+    private static Java.Util.ArrayList ToJavaList(IEnumerable<MediaItem> items)
+    {
+        var list = new Java.Util.ArrayList();
+        foreach (var item in items)
+            list.Add(item);
+        return list;
     }
 
     private void RetryOnce(MainViewModel viewModel)
@@ -250,8 +284,10 @@ internal sealed class Media3LibraryCallback : Java.Lang.Object, MediaLibrarySess
     }
 
     private static bool HasConnection()
-        => !string.IsNullOrEmpty(new Ohrbob.App.Services.ConfigService().ServerUrl)
-           && !string.IsNullOrEmpty(new Ohrbob.App.Services.ConfigService().StreamToken);
+    {
+        var config = new Ohrbob.App.Services.ConfigService();
+        return !string.IsNullOrEmpty(config.ServerUrl) && !string.IsNullOrEmpty(config.StreamToken);
+    }
 
     private static IListenableFuture Future(Java.Lang.Object? value)
     {
