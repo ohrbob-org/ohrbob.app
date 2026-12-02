@@ -2,6 +2,8 @@
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Ohrbob.App.Android.Services;
+using Ohrbob.App.Services;
 using Ohrbob.App.Services.Media;
 
 namespace Ohrbob.App.Android
@@ -16,6 +18,7 @@ namespace Ohrbob.App.Android
         public override void OnCreate()
         {
             Ohrbob.App.Services.QrScannerProvider.Current = new AndroidQrScanner(this);
+            NetworkMonitorProvider.Current = new AndroidNetworkMonitor(this);
 
             // Register the Android media session before Avalonia builds the app.
             // base.OnCreate() runs Avalonia's initialization, which constructs the
