@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,6 +39,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly SemaphoreSlim _downloadSyncGate = new(1, 1);
     private readonly object _downloadSyncLock = new();
     private OfflineSnapshot? _snapshot;
+    private string? _lastSavedSnapshotSignature;
     private bool _isRestoringSnapshot;
     private StationWithFeedsDto? _previousSelectedStation;
     private Task? _downloadSyncTask;
@@ -671,7 +673,7 @@ public partial class MainViewModel : ViewModelBase
         _syncTimer.Tick += async (s, e) =>
         {
             // Keep the local resume point current even when the server is gone.
-            SaveOfflineSnapshot();
+            SaveOfflineSnapshotIfChanged();
 
             await SyncProgressAsync();
         };
@@ -697,6 +699,8 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>Exposed so tests can verify the timer is bound to the UI dispatcher.</summary>
     internal Dispatcher? SyncTimerDispatcher => _syncTimer?.Dispatcher;
+
+    internal bool IsSyncTimerEnabled => _syncTimer?.IsEnabled == true;
 
     /// <summary>
     /// Pushes the local playhead to the server. The periodic timer and an explicit
@@ -796,6 +800,17 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnIsPlayingChanged(bool value)
     {
+        UpdatePlaybackTimers(value);
+
+        if (!value)
+        {
+            // Store the exact position where the user stopped, rather than
+            // waiting for the next periodic tick (the process may be killed
+            // as soon as Android Auto disconnects).
+            SaveOfflineSnapshotIfChanged();
+            _ = SyncProgressAsync(allowPaused: true);
+        }
+
         if (_isUpdatingStateFromPlayer) return;
 
         try
@@ -817,15 +832,24 @@ public partial class MainViewModel : ViewModelBase
             else
             {
                 _player.Pause();
-                // Store the exact position where the user stopped, rather than
-                // waiting for the next periodic tick (the process may be killed
-                // as soon as Android Auto disconnects).
-                _ = SyncProgressAsync(allowPaused: true);
             }
         }
         catch
         {
             // Safe fallback
+        }
+    }
+
+    private void UpdatePlaybackTimers(bool playing)
+    {
+        if (playing)
+        {
+            if (IsConnected)
+                _syncTimer?.Start();
+        }
+        else
+        {
+            _syncTimer?.Stop();
         }
     }
 
@@ -1035,7 +1059,6 @@ public partial class MainViewModel : ViewModelBase
             ServerUrlInput = server;
             TokenInput = token;
             IsConnected = true;
-            _syncTimer?.Start();
             await InitializeAppAsync();
         }
         catch (Exception ex)
@@ -1150,7 +1173,8 @@ public partial class MainViewModel : ViewModelBase
             if (statusError is null)
                 await RefreshPlaylistAsync();
 
-            _syncTimer?.Start();
+            if (IsPlaying)
+                _syncTimer?.Start();
             _statusTimer?.Start();
 
             if (firstError is null)
@@ -1709,6 +1733,83 @@ public partial class MainViewModel : ViewModelBase
             CurrentEpisodeStreamUri = uri;
     }
 
+    internal void SaveOfflineSnapshotIfChanged()
+    {
+        if (!IsConnected || SelectedStation?.Station?.Id is null)
+            return;
+
+        var signature = BuildOfflineSnapshotSignature();
+        if (string.Equals(signature, _lastSavedSnapshotSignature, StringComparison.Ordinal))
+            return;
+
+        SaveOfflineSnapshot();
+    }
+
+    internal string BuildOfflineSnapshotSignature()
+    {
+        if (SelectedStation?.Station?.Id is not { } stationId)
+            return string.Empty;
+
+        var builder = new StringBuilder(512);
+        builder.Append(stationId).Append('\n');
+        builder.Append(ProfileName).Append('\n').Append(ProfileColor).Append('\n');
+
+        foreach (var wrapper in Stations)
+        {
+            var station = wrapper.Station;
+            if (station is null) continue;
+
+            builder.Append("st:").Append(station.Id).Append('|')
+                .Append(station.Name).Append('|')
+                .Append(station.DisplayCoverUrl).Append('|')
+                .Append(station.HostPaceEnabled).Append('|')
+                .Append(station.IsAging).Append('\n');
+        }
+
+        if (_snapshot is not null)
+        {
+            foreach (var pair in _snapshot.StationStates)
+            {
+                var state = pair.Value;
+                builder.Append("ss:").Append(pair.Key).Append('|')
+                    .Append(state.HostPaceEnabled).Append('|')
+                    .Append(state.IsAging).Append('|')
+                    .Append(state.CurrentEpisodeId).Append('|')
+                    .Append(state.PositionSeconds).Append('\n');
+
+                foreach (var episode in state.Playlist)
+                {
+                    builder.Append("sp:").Append(episode.EpisodeId).Append('|')
+                        .Append(episode.Title).Append('|')
+                        .Append(episode.Description).Append('|')
+                        .Append(episode.Artist).Append('|')
+                        .Append(episode.CoverUrl).Append('|')
+                        .Append(episode.StreamUri).Append('|')
+                        .Append(episode.PublishedAt?.Ticks).Append('|')
+                        .Append(episode.IsCurrent).Append('\n');
+                }
+            }
+        }
+
+        builder.Append("cur:").Append(CurrentEpisodeId).Append('|')
+            .Append(PositionSeconds).Append('\n');
+
+        foreach (var item in PlaylistItems)
+        {
+            builder.Append("pl:").Append(item.EpisodeId).Append('|')
+                .Append(item.Title).Append('|')
+                .Append(item.Description).Append('|')
+                .Append(item.Artist).Append('|')
+                .Append(item.CoverUrl).Append('|')
+                .Append(item.StreamUri?.Split('?', '#')[0]).Append('|')
+                .Append(item.PublishedAt?.Ticks).Append('|')
+                .Append(item.IsCurrent).Append('|')
+                .Append(item.IsCompleted).Append('\n');
+        }
+
+        return builder.ToString();
+    }
+
     internal void SaveOfflineSnapshot()
     {
         if (!IsConnected || SelectedStation?.Station?.Id is not { } stationId) return;
@@ -1759,6 +1860,7 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             _offlineState.Save(snapshot);
+            _lastSavedSnapshotSignature = BuildOfflineSnapshotSignature();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -33,7 +33,7 @@ public class OfflineStateService
         }
     }
 
-    public void Save(OfflineSnapshot snapshot)
+    public virtual void Save(OfflineSnapshot snapshot)
     {
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory))
