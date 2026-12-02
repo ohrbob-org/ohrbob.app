@@ -21,7 +21,12 @@ public sealed class Media3LibraryService : MediaLibraryService
     {
         base.OnCreate();
 
+        // Remove the notification left behind by the retired MediaPlaybackService.
+        AndroidX.Core.App.NotificationManagerCompat.From(this).Cancel(4711);
+
         var host = Media3SessionHost.EnsureCreated(this);
+        AddSession(host.Session);
+
         var viewModel = App.SharedViewModel ??= new MainViewModel();
         App.SharedMediaSession ??= new MediaSessionCoordinator(viewModel, host.Service);
 

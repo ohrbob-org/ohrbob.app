@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using Android.Content;
 using AndroidX.Core.Content;
@@ -42,6 +43,7 @@ internal sealed class Media3SessionHost
             delta => Dispatch(vm => vm.PositionSeconds = Math.Max(0, vm.PositionSeconds + delta)));
 
         var session = new MediaLibrarySession.Builder(context, bridge, new Media3LibraryCallback())
+            .SetMediaButtonPreferences(BuildMediaButtons())
             .Build() ?? throw new InvalidOperationException("Could not create the Media3 session");
 
         AudioPlayer = new ExoPlayerAudioPlayer(_player)
@@ -112,4 +114,27 @@ internal sealed class Media3SessionHost
                 action(viewModel);
         });
     }
+
+    private static IList<CommandButton> BuildMediaButtons()
+    {
+        return new List<CommandButton>
+        {
+            BuildButton(BasePlayer.InterfaceConsts.CommandSeekToPrevious,
+                Resource.Drawable.ic_media_skip_previous, "Previous", CommandButton.SlotBack),
+            BuildButton(BasePlayer.InterfaceConsts.CommandSeekBack,
+                Resource.Drawable.ic_media_seek_back, "Seek back", CommandButton.SlotBackSecondary),
+            BuildButton(BasePlayer.InterfaceConsts.CommandSeekForward,
+                Resource.Drawable.ic_media_seek_forward, "Seek forward", CommandButton.SlotForwardSecondary),
+            BuildButton(BasePlayer.InterfaceConsts.CommandSeekToNext,
+                Resource.Drawable.ic_media_skip_next, "Next", CommandButton.SlotForward)
+        };
+    }
+
+    private static CommandButton? BuildButton(int command, int iconResId, string name, int slot)
+        => new CommandButton.Builder()
+            .SetPlayerCommand(command)
+            .SetIconResId(iconResId)
+            .SetDisplayName(name)
+            .SetSlots(slot)
+            .Build();
 }

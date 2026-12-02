@@ -1,3 +1,4 @@
+using System;
 ﻿using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -23,10 +24,24 @@ namespace Ohrbob.App.Android;
     AutoVerify = false)]
 public class MainActivity : AvaloniaMainActivity
 {
+    private const int NotificationPermissionRequest = 2;
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         PublishDeepLink();
+        RequestNotificationPermission();
+    }
+
+    private void RequestNotificationPermission()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(33))
+            return;
+
+        if (CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) == Permission.Granted)
+            return;
+
+        RequestPermissions(new[] { global::Android.Manifest.Permission.PostNotifications }, NotificationPermissionRequest);
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
