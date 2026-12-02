@@ -19,6 +19,7 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
 {
     public AppDelegate()
     {
+        NetworkMonitorProvider.Current = new AppleNetworkMonitor();
         QrScannerProvider.Current = new IosQrScanner();
 
         // Avalonia funnels deep links from both the app-delegate callback
