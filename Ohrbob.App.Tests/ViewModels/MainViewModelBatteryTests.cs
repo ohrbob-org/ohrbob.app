@@ -296,6 +296,30 @@ public class MainViewModelBatteryTests
         Assert.That(saved!.StationStates["s1"].PositionSeconds, Is.EqualTo(77));
     }
 
+    [Test]
+    public async Task ExternalPlayback_ResolvesStationWithoutLoadingThePlayer()
+    {
+        var player = new TestAudioPlayer();
+        var config = new ConfigService(_tempConfigPath);
+        var vm = new MainViewModel(config, new OhrbobClient(config, new ExternalPlaybackHandler()),
+            null, player, a => a());
+        config.Save("https://example.com", "token");
+        vm.IsConnected = true;
+        var station = new StationWithFeedsDto
+        {
+            Station = new Station { Id = "s1", Name = "Station One" }
+        };
+        vm.Stations.Add(station);
+
+        var request = await vm.OpenStationForExternalPlaybackAsync("s1");
+
+        Assert.That(request, Is.Not.Null);
+        Assert.That(request!.StreamUri, Is.EqualTo("https://audio/ep1"));
+        Assert.That(request.Title, Is.EqualTo("Episode One"));
+        Assert.That(player.LoadCount, Is.Zero);
+        Assert.That(vm.IsPlaying, Is.True);
+    }
+
     private MainViewModel CreateVm(OfflineStateService store)
     {
         var config = new ConfigService(_tempConfigPath);
@@ -348,6 +372,25 @@ public class MainViewModelBatteryTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+    }
+
+    private sealed class ExternalPlaybackHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            var body = path.EndsWith("/stream/status")
+                ? "{\"stationId\":\"s1\",\"current\":{\"episodeId\":\"ep1\",\"title\":\"Episode One\",\"coverUrl\":\"https://cover/ep1\",\"streamUri\":\"https://audio/ep1\"}}"
+                : path.EndsWith("/stream/playlist")
+                    ? "{\"stationId\":\"s1\",\"episodes\":[{\"episodeId\":\"ep1\",\"title\":\"Episode One\",\"streamUri\":\"https://audio/ep1\",\"isCurrent\":true}]}"
+                    : "{}";
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body)
+            });
+        }
     }
 
     private sealed class SwitchableHttpHandler : HttpMessageHandler

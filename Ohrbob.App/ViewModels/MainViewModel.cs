@@ -73,6 +73,7 @@ public partial class MainViewModel : ViewModelBase
     private static readonly TimeSpan RefreshCooldown = TimeSpan.FromSeconds(10);
     private bool _isUpdatingPositionFromPlayer;
     private bool _isUpdatingStateFromPlayer;
+    private bool _suppressPlayerLoadForExternalPlayback;
     private bool _isSkipping;
     private bool _suppressBufferSave;
     private bool _suppressPrefetchSave;
@@ -378,6 +379,35 @@ public partial class MainViewModel : ViewModelBase
         StationOpenTask = OpenStationWhenReadyAsync(stationId);
     }
 
+    internal async Task<ExternalPlaybackRequest?> OpenStationForExternalPlaybackAsync(string stationId)
+    {
+        var station = Stations.FirstOrDefault(s => s.Station?.Id == stationId);
+        if (station is null)
+            return null;
+
+        _suppressPlayerLoadForExternalPlayback = true;
+        try
+        {
+            OpenStation(station);
+            await StationPlaybackReadyTask;
+
+            if (SelectedStation?.Station?.Id != stationId ||
+                string.IsNullOrEmpty(CurrentEpisodeStreamUri))
+                return null;
+
+            IsPlaying = true;
+            return new ExternalPlaybackRequest(
+                CurrentEpisodeStreamUri,
+                CurrentEpisodeTitle,
+                SelectedStation?.Station?.Name,
+                CurrentEpisodeCoverUrl);
+        }
+        finally
+        {
+            _suppressPlayerLoadForExternalPlayback = false;
+        }
+    }
+
     private async Task OpenStationWhenReadyAsync(string stationId)
     {
         var generation = ++_openStationGeneration;
@@ -572,7 +602,7 @@ public partial class MainViewModel : ViewModelBase
             OnPropertyChanged(nameof(ShowStationsEmptyState));
         };
 
-        _player = player ?? new SoundFlowAudioPlayer();
+        _player = player ?? AudioPlayerHost.Factory?.Invoke() ?? new SoundFlowAudioPlayer();
         _player.PositionChanged += OnPlayerOnPositionChanged;
         _player.DurationChanged += OnPlayerOnDurationChanged;
         _player.PlaybackStateChanged += OnPlayerOnPlaybackStateChanged;
@@ -848,6 +878,9 @@ public partial class MainViewModel : ViewModelBase
         if (value && !IsOffline)
             TryRecoverOnUserAction();
 
+        if (_suppressPlayerLoadForExternalPlayback)
+            return;
+
         try
         {
             if (value)
@@ -1024,6 +1057,14 @@ public partial class MainViewModel : ViewModelBase
 
             if (!string.IsNullOrEmpty(value))
             {
+                if (_suppressPlayerLoadForExternalPlayback)
+                {
+                    // Media3 owns the item for this selection; do not load it a
+                    // second time from the ViewModel.
+                    _loadedStreamUri = value;
+                    return;
+                }
+
                 // We keep the global IsPlaying state. Load the audio.
                 // It will auto-play if IsPlaying is true.
                 _ = LoadAudioUrlAsync(value);
