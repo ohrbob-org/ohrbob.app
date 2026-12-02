@@ -76,7 +76,7 @@ public sealed class MacNetworkMonitor : NetworkMonitorBase
     private void OnReachabilityChanged(IntPtr target, Flags flags, IntPtr info)
     {
         if (_started)
-            Update(IsOnline(flags));
+            Update(FlagsAreOnline(flags));
     }
 
     private void OnFallbackAvailable(object? sender, EventArgs e)
@@ -126,10 +126,10 @@ public sealed class MacNetworkMonitor : NetworkMonitorBase
 
     private static bool ReadFlags(IntPtr target)
     {
-        return SCNetworkReachabilityGetFlags(target, out var flags) && IsOnline(flags);
+        return SCNetworkReachabilityGetFlags(target, out var flags) && FlagsAreOnline(flags);
     }
 
-    private static bool IsOnline(Flags flags)
+    private static bool FlagsAreOnline(Flags flags)
         => (flags & Flags.Reachable) != 0 && (flags & Flags.ConnectionRequired) == 0;
 
     private static IntPtr CreateTarget()
