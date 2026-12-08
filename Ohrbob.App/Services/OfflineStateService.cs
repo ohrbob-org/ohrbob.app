@@ -65,7 +65,9 @@ public class OfflineStateService
                     CoverUrl = episode.CoverUrl,
                     StreamUri = episode.StreamUri?.Split('?', '#')[0],
                     PublishedAt = episode.PublishedAt,
-                    IsCurrent = episode.IsCurrent
+                    IsCurrent = episode.IsCurrent,
+                    StartMarkerSeconds = episode.StartMarkerSeconds,
+                    EndMarkerOffsetSeconds = episode.EndMarkerOffsetSeconds
                 }).ToList()
             });
 

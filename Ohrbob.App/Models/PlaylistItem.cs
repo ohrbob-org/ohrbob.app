@@ -21,6 +21,8 @@ public partial class PlaylistItem : ObservableObject
     public string? CoverUrl { get; init; }
     public string? StreamUri { get; init; }
     public DateTime? PublishedAt { get; init; }
+    public double? StartMarkerSeconds { get; init; }
+    public double? EndMarkerOffsetSeconds { get; init; }
 
     [ObservableProperty]
     private bool _isCurrent;

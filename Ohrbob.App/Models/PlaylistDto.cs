@@ -23,4 +23,6 @@ public class PlaylistEpisodeDto
     public DateTime? PublishedAt { get; set; }
     public bool IsCurrent { get; set; }
     public bool IsCompleted { get; set; }
+    public double? StartMarkerSeconds { get; set; }
+    public double? EndMarkerOffsetSeconds { get; set; }
 }

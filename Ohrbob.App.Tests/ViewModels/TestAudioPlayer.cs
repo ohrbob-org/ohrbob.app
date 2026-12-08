@@ -50,6 +50,12 @@ internal sealed class TestAudioPlayer : IAudioPlayer
         PositionChanged?.Invoke(this, seconds);
     }
 
+    public void RaiseDuration(int seconds)
+    {
+        DurationSeconds = seconds;
+        DurationChanged?.Invoke(this, seconds);
+    }
+
     public void RaiseEnded()
     {
         IsPlaying = false;

@@ -73,6 +73,17 @@ public partial class MainViewModel : ViewModelBase
     private static readonly TimeSpan RefreshCooldown = TimeSpan.FromSeconds(10);
     private bool _isUpdatingPositionFromPlayer;
     private bool _isUpdatingStateFromPlayer;
+    private double? _currentStartMarkerSeconds;
+    private double? _currentEndMarkerOffsetSeconds;
+    private bool _endMarkerReached;
+    private bool _isAdvancing;
+
+    /// <summary>Seconds to skip at the start of the current feed's episodes.</summary>
+    internal double? CurrentStartMarkerSeconds => _currentStartMarkerSeconds;
+
+    /// <summary>Seconds to cut from the end of the current feed's episodes.</summary>
+    internal double? CurrentEndMarkerOffsetSeconds => _currentEndMarkerOffsetSeconds;
+
     private string? _externalPlaybackStationId;
     private bool _isSkipping;
     private bool _suppressBufferSave;
@@ -396,12 +407,14 @@ public partial class MainViewModel : ViewModelBase
                 return null;
 
             IsPlaying = true;
+            var startPosition = EpisodeMarkerPolicy.ResolveStartPosition(
+                _currentStartMarkerSeconds, PositionSeconds, DurationSeconds);
             return new ExternalPlaybackRequest(
                 CurrentEpisodeStreamUri,
                 CurrentEpisodeTitle,
                 SelectedStation?.Station?.Name,
                 CurrentEpisodeCoverUrl,
-                PositionSeconds);
+                startPosition);
         }
         finally
         {
@@ -653,12 +666,42 @@ public partial class MainViewModel : ViewModelBase
             {
                 _isUpdatingPositionFromPlayer = false;
             }
+
+            TryAdvancePastEndMarker();
         });
     }
 
     private void OnPlayerOnDurationChanged(object? s, int dur)
     {
-        _dispatch(() => { DurationSeconds = dur; });
+        _dispatch(() =>
+        {
+            DurationSeconds = dur;
+            TryAdvancePastEndMarker();
+        });
+    }
+
+    /// <summary>
+    /// Moves to the next episode once playback reaches the start of the outro.
+    /// The end offset is measured backwards from the recording's end.
+    /// </summary>
+    private void TryAdvancePastEndMarker()
+    {
+        if (_endMarkerReached || !IsPlaying || _isSkipping || _isAdvancing)
+            return;
+
+        if (!EpisodeMarkerPolicy.HasReachedEnd(
+                _currentEndMarkerOffsetSeconds,
+                PositionSeconds,
+                DurationSeconds,
+                _currentStartMarkerSeconds))
+            return;
+
+        _endMarkerReached = true;
+        Log.Information(
+            "Reached outro marker at {PositionSeconds}s of {DurationSeconds}s; advancing",
+            PositionSeconds,
+            DurationSeconds);
+        _ = ContinueAfterEndAsync();
     }
 
     private void OnPlayerOnPlaybackStateChanged(object? s, bool state)
@@ -686,25 +729,36 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task ContinueAfterEndAsync()
     {
-        var previousUri = CurrentEpisodeStreamUri;
-
-        if (IsOffline)
-        {
-            if (AdvanceOffline()) return;
-        }
-        else if (await SkipAsync(_client.NextAsync))
-        {
-            // If the server moved us on to another stream, start it. Otherwise stop
-            // here: the old stream has ended and there is nothing left to play.
-            IsPlaying = !string.IsNullOrEmpty(CurrentEpisodeStreamUri) && CurrentEpisodeStreamUri != previousUri;
+        if (_isAdvancing)
             return;
-        }
-        else if (AdvanceOffline())
-        {
-            return;
-        }
 
-        IsPlaying = false;
+        _isAdvancing = true;
+        try
+        {
+            var previousUri = CurrentEpisodeStreamUri;
+
+            if (IsOffline)
+            {
+                if (AdvanceOffline()) return;
+            }
+            else if (await SkipAsync(_client.NextAsync))
+            {
+                // If the server moved us on to another stream, start it. Otherwise stop
+                // here: the old stream has ended and there is nothing left to play.
+                IsPlaying = !string.IsNullOrEmpty(CurrentEpisodeStreamUri) && CurrentEpisodeStreamUri != previousUri;
+                return;
+            }
+            else if (AdvanceOffline())
+            {
+                return;
+            }
+
+            IsPlaying = false;
+        }
+        finally
+        {
+            _isAdvancing = false;
+        }
     }
 
     private void SetupTimers()
@@ -843,11 +897,13 @@ public partial class MainViewModel : ViewModelBase
 
             await _player.Load(localPath ?? url);
             _loadedStreamUri = url;
-            
-            if (PositionSeconds > 0)
+
+            var startPosition = EpisodeMarkerPolicy.ResolveStartPosition(
+                _currentStartMarkerSeconds, PositionSeconds, DurationSeconds);
+            if (startPosition > 0)
             {
-                Log.Information("Seeking player to saved position: {PositionSeconds}", PositionSeconds);
-                _player.Seek(PositionSeconds);
+                Log.Information("Seeking player to start position: {PositionSeconds}", startPosition);
+                _player.Seek(startPosition);
             }
             
             if (IsPlaying)
@@ -1055,10 +1111,18 @@ public partial class MainViewModel : ViewModelBase
         _ = TryReconnectNowAsync();
     }
 
+    partial void OnCurrentEpisodeIdChanged(string value)
+    {
+        _endMarkerReached = false;
+        _currentStartMarkerSeconds = null;
+        _currentEndMarkerOffsetSeconds = null;
+    }
+
     partial void OnCurrentEpisodeStreamUriChanged(string? value)
     {
         try
         {
+            _endMarkerReached = false;
             _player.Stop();
             _loadedStreamUri = null;
             DurationSeconds = 0; // Clear duration to prevent stale time display
@@ -1591,18 +1655,26 @@ public partial class MainViewModel : ViewModelBase
                     if (TryGetJsonProperty(currentProp, "coverUrl", out var coverProp))
                         CurrentEpisodeCoverUrl = coverProp.GetString();
 
-                    if (TryGetJsonProperty(currentProp, "streamUri", out var uriProp))
-                        CurrentEpisodeStreamUri = uriProp.GetString();
+                    // Markers and the playhead must be in place before the stream
+                    // URI changes, because that immediately starts the load whose
+                    // seek uses them.
+                    _currentStartMarkerSeconds = ReadNullableDouble(currentProp, "startMarkerSeconds");
+                    _currentEndMarkerOffsetSeconds = ReadNullableDouble(currentProp, "endMarkerOffsetSeconds");
 
                     if (TryGetJsonProperty(currentProp, "playheadPositionSeconds", out var posProp) && posProp.TryGetInt32(out var pos) &&
                         (!periodic || !string.Equals(previousEpisodeId, CurrentEpisodeId, StringComparison.Ordinal)))
                         PositionSeconds = pos;
+
+                    if (TryGetJsonProperty(currentProp, "streamUri", out var uriProp))
+                        CurrentEpisodeStreamUri = uriProp.GetString();
                 }
                 else
                 {
                     CurrentEpisodeTitle = "No Active Episode";
                     CurrentEpisodeDescription = "No episodes currently in this station's queue.";
                     CurrentEpisodeCoverUrl = null;
+                    _currentStartMarkerSeconds = null;
+                    _currentEndMarkerOffsetSeconds = null;
                     CurrentEpisodeStreamUri = null;
                     if (!periodic) PositionSeconds = 0;
                 }
@@ -1648,6 +1720,17 @@ public partial class MainViewModel : ViewModelBase
 
         value = default;
         return false;
+    }
+
+    /// <summary>Reads a nullable JSON number, treating null/absent/non-numeric as null.</summary>
+    private static double? ReadNullableDouble(JsonElement element, string name)
+    {
+        if (!TryGetJsonProperty(element, name, out var value))
+            return null;
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)
+            ? number
+            : null;
     }
 
     partial void OnSelectedBufferOptionChanged(BufferOption value)
@@ -1929,6 +2012,8 @@ public partial class MainViewModel : ViewModelBase
                 CoverUrl = episode.CoverUrl,
                 StreamUri = episode.StreamUri,
                 PublishedAt = episode.PublishedAt,
+                StartMarkerSeconds = episode.StartMarkerSeconds,
+                EndMarkerOffsetSeconds = episode.EndMarkerOffsetSeconds,
                 IsCurrent = episode.IsCurrent,
                 IsCompleted = episode.IsCompleted,
                 DownloadState = DownloadedPath(stationId, episode.EpisodeId) is null
@@ -1967,6 +2052,9 @@ public partial class MainViewModel : ViewModelBase
             CurrentEpisodeId = state.CurrentEpisodeId ?? "";
             CurrentEpisodeStreamUri = null;
         }
+
+        _currentStartMarkerSeconds = current?.StartMarkerSeconds;
+        _currentEndMarkerOffsetSeconds = current?.EndMarkerOffsetSeconds;
 
         PositionSeconds = position;
         if (current?.StreamUri is { } uri)
@@ -2026,7 +2114,9 @@ public partial class MainViewModel : ViewModelBase
                         .Append(episode.CoverUrl).Append('|')
                         .Append(episode.StreamUri).Append('|')
                         .Append(episode.PublishedAt?.Ticks).Append('|')
-                        .Append(episode.IsCurrent).Append('\n');
+                        .Append(episode.IsCurrent).Append('|')
+                        .Append(episode.StartMarkerSeconds).Append('|')
+                        .Append(episode.EndMarkerOffsetSeconds).Append('\n');
                 }
             }
         }
@@ -2046,7 +2136,9 @@ public partial class MainViewModel : ViewModelBase
                 .Append(item.StreamUri?.Split('?', '#')[0]).Append('|')
                 .Append(item.PublishedAt?.Ticks).Append('|')
                 .Append(item.IsCurrent).Append('|')
-                .Append(item.IsCompleted).Append('\n');
+                .Append(item.IsCompleted).Append('|')
+                .Append(item.StartMarkerSeconds).Append('|')
+                .Append(item.EndMarkerOffsetSeconds).Append('\n');
         }
 
         return builder.ToString();
@@ -2095,6 +2187,8 @@ public partial class MainViewModel : ViewModelBase
                 PublishedAt = item.PublishedAt,
                 IsCurrent = item.IsCurrent,
                 IsCompleted = item.IsCompleted,
+                StartMarkerSeconds = item.StartMarkerSeconds,
+                EndMarkerOffsetSeconds = item.EndMarkerOffsetSeconds,
             }).ToList(),
         };
         _snapshot = snapshot;
@@ -2155,6 +2249,8 @@ public partial class MainViewModel : ViewModelBase
             CurrentEpisodeTitle = item.Title;
             CurrentEpisodeDescription = item.Description;
             CurrentEpisodeCoverUrl = item.CoverUrl;
+            _currentStartMarkerSeconds = item.StartMarkerSeconds;
+            _currentEndMarkerOffsetSeconds = item.EndMarkerOffsetSeconds;
             CurrentEpisodeStreamUri = item.StreamUri;
             SaveOfflineSnapshot();
             IsPlaying = true;
@@ -2206,6 +2302,8 @@ public partial class MainViewModel : ViewModelBase
                         CoverUrl = e.CoverUrl,
                         StreamUri = e.StreamUri,
                         PublishedAt = e.PublishedAt,
+                        StartMarkerSeconds = e.StartMarkerSeconds,
+                        EndMarkerOffsetSeconds = e.EndMarkerOffsetSeconds,
                         IsCurrent = e.IsCurrent,
                         // New servers return the whole playlist and are authoritative
                         // about completion. Older servers omit completed episodes, so
@@ -2229,6 +2327,13 @@ public partial class MainViewModel : ViewModelBase
                 }
 
                 PlaylistItems = new ObservableCollection<PlaylistItem>(refreshed);
+
+                var currentItem = refreshed.FirstOrDefault(i => i.EpisodeId == CurrentEpisodeId);
+                if (currentItem is not null)
+                {
+                    _currentStartMarkerSeconds = currentItem.StartMarkerSeconds;
+                    _currentEndMarkerOffsetSeconds = currentItem.EndMarkerOffsetSeconds;
+                }
             }
 
             UpdateDownloadState(playlist);
