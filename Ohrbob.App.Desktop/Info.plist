@@ -23,9 +23,13 @@
 	<key>CFBundleVersion</key>
 	<string>0.0.5</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>11.0</string>
+	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<!-- Without this key macOS terminates the process the first time the QR
+	     scanner opens the camera (see DesktopQrScanner). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Ohrbob uses the camera to scan the QR code that connects the player to your server.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
