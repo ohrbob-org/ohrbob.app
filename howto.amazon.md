@@ -74,11 +74,13 @@ with the same `AndroidKeyStore` signing properties the script passes;
 
 ## Usage
 
-Run the script from anywhere in the repository. The version defaults to the
-newest git tag without its leading `v`.
+Run the script from anywhere in the repository. Without a version, it uses the
+next patch after the newest git tag (for example, `0.2.0` → `0.2.1`). If the
+version being published has no git tag yet, the script creates one at `HEAD`
+before uploading.
 
 ```bash
-# Upload the version from the latest git tag
+# Upload the next patch after the latest git tag
 ./scripts/publish-amazon.sh
 
 # Upload a specific version

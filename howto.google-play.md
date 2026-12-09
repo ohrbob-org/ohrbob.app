@@ -48,7 +48,7 @@ Google recently removed the old "API Access" page from the Play Console. The new
 
 ## Usage
 
-Run the script from anywhere in the repository. It accepts the release track (default: `internal`) and the version (default: parsed from git tags).
+Run the script from anywhere in the repository. It accepts the release track (default: `internal`) and the version. Without a version, it uses the next patch after the newest git tag (for example, `0.2.0` → `0.2.1`). If the version being published has no git tag yet, the script creates one at `HEAD` before uploading.
 
 ```bash
 # Upload to the internal testing track (default)

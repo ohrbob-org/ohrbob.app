@@ -4,6 +4,10 @@
 # Usage: ./scripts/publish-google-play.sh [track] [version]
 # Example: ./scripts/publish-google-play.sh internal 1.2.3
 #
+# Without an explicit version, the next patch after the newest git tag is used.
+# If the version being published has no git tag yet, one is created at HEAD
+# before the upload.
+#
 # --- CREDENTIALS SETUP ---
 #
 # 1. Signing (Keystore):
@@ -34,7 +38,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TRACK="${1:-internal}"
-VERSION="${2:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "0.0.0")}"
+if [ -n "${2:-}" ]; then
+    VERSION="${2#v}"
+else
+    LATEST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+    if [ -z "$LATEST_TAG" ]; then
+        VERSION="0.0.1"
+    else
+        VERSION="$(printf '%s' "${LATEST_TAG#v}" | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')"
+    fi
+fi
 
 APP_ID="org.ohrbob.App"
 PROJECT="Ohrbob.App.Android/Ohrbob.App.Android.csproj"
@@ -117,6 +130,12 @@ fi
 mkdir -p dist/android
 cp "$BUILT" "$OUTPUT"
 echo "=> Built and signed AAB: $OUTPUT"
+
+if ! git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null &&
+   ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+    echo "=> No git tag for $VERSION yet; creating it at HEAD..."
+    git tag -a "$VERSION" -m "Release $VERSION"
+fi
 
 echo "=> Uploading to Google Play (track: $TRACK)..."
 fastlane supply --package_name "$APP_ID" \

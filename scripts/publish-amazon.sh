@@ -4,6 +4,10 @@
 # Usage: ./scripts/publish-amazon.sh [version] [release notes]
 # Example: ./scripts/publish-amazon.sh 1.2.3 "Bug fixes and improvements."
 #
+# Without an explicit version, the next patch after the newest git tag is used.
+# If the version being published has no git tag yet, one is created at HEAD
+# before the upload.
+#
 # The Amazon Appstore Submission API only accepts APKs, not AABs, and it can
 # only update an app that already exists in the store. The first version must
 # be submitted once through the Developer Console.
@@ -34,7 +38,16 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "0.0.0")}"
+if [ -n "${1:-}" ]; then
+    VERSION="${1#v}"
+else
+    LATEST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+    if [ -z "$LATEST_TAG" ]; then
+        VERSION="0.0.1"
+    else
+        VERSION="$(printf '%s' "${LATEST_TAG#v}" | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')"
+    fi
+fi
 NOTES="${2:-Bug fixes and improvements.}"
 
 APP_ID="${AMAZON_APP_ID:-}"
@@ -110,6 +123,12 @@ OUTPUT="dist/android/Ohrbob-${VERSION}.apk"
 mkdir -p dist/android
 cp "$BUILT" "$OUTPUT"
 echo "=> Built and signed APK: $OUTPUT"
+
+if ! git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null &&
+   ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+    echo "=> No git tag for $VERSION yet; creating it at HEAD..."
+    git tag -a "$VERSION" -m "Release $VERSION"
+fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

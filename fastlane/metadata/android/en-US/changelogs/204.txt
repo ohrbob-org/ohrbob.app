@@ -1,0 +1,6 @@
+• New playback engine for more reliable background audio and media controls
+• Automatically skips episode intros and outros when markers are available
+• Recovers playback after network drops and stalled streams
+• Lower battery use while paused
+• More reliable QR scanner and Android Auto station switching
+• Pre-fetches the next downloaded episode
