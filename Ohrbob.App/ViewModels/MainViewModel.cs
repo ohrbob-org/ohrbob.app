@@ -90,6 +90,7 @@ public partial class MainViewModel : ViewModelBase
     private bool _suppressPrefetchSave;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanControlPlayback))]
     private bool _isConnected;
 
     [ObservableProperty]
@@ -157,7 +158,16 @@ public partial class MainViewModel : ViewModelBase
     public string AppVersionLabel => AppInfo.DisplayVersion;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanControlPlayback))]
     private StationWithFeedsDto? _selectedStation;
+
+    /// <summary>
+    /// True when there is an active station whose playback the transport
+    /// controls can act on. The macOS Playback menu uses this to grey out its
+    /// items on the station grid, where no episode is loaded yet.
+    /// </summary>
+    public bool CanControlPlayback =>
+        IsConnected && SelectedStation?.Station?.Id is not null;
 
     /// <summary>The Metro shell starts on the station grid and zooms into the player.</summary>
     [ObservableProperty]
@@ -479,6 +489,24 @@ public partial class MainViewModel : ViewModelBase
     {
         TryRecoverOnUserAction();
         IsPlaylistOpen = true;
+    }
+
+    /// <summary>
+    /// Reopens the full player for the active station without switching stations
+    /// or restarting playback. Used by the mini player on the station grid.
+    /// </summary>
+    [RelayCommand]
+    private void OpenNowPlaying()
+    {
+        if (!CanControlPlayback) return;
+
+        TryRecoverOnUserAction();
+        IsSettingsOpen = false;
+        SettingsStation = null;
+        IsEpisodeActionsOpen = false;
+        IsUpNextOpen = false;
+        IsPlaylistOpen = false;
+        IsNowPlayingOpen = true;
     }
 
     [RelayCommand]

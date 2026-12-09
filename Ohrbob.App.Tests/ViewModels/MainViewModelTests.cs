@@ -104,6 +104,31 @@ public class MainViewModelTests
     }
 
     [Test]
+    public void PlaybackControls_RequireAConnectedStation()
+    {
+        var config = new ConfigService(_tempConfigPath);
+        var vm = new MainViewModel(config, new OhrbobClient(config, new FakeHttpMessageHandler()),
+            null, new TestAudioPlayer(), a => a(),
+            offlineState: new OfflineStateService(_tempOfflinePath));
+        config.Save("https://example.com", "token");
+
+        Assert.That(vm.CanControlPlayback, Is.False, "disconnected");
+
+        vm.IsConnected = true;
+        Assert.That(vm.CanControlPlayback, Is.False,
+            "connected, but the user is still on the station grid");
+
+        vm.SelectedStation = new StationWithFeedsDto
+        {
+            Station = new Station { Id = "s1", Name = "One" },
+        };
+        Assert.That(vm.CanControlPlayback, Is.True, "a station is active");
+
+        vm.SelectedStation = null;
+        Assert.That(vm.CanControlPlayback, Is.False, "back on the station grid");
+    }
+
+    [Test]
     public async Task ScanQrCode_ValidConnectionLink_AppliesConnection()
     {
         var config = new ConfigService(_tempConfigPath);

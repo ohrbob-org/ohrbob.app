@@ -16,6 +16,11 @@
 	<string>org.ohrbob.ohrbob</string>
 	<key>CFBundleExecutable</key>
 	<string>Ohrbob.App.Desktop</string>
+	<!-- Without CFBundleIconFile, Finder and the Dock fall back to the generic
+	     application icon. The .icns is copied into Contents/Resources by
+	     scripts/build-macos-app.sh. -->
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

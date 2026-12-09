@@ -2244,4 +2244,98 @@ public class MetroShellLayoutTests
 
         window.Close();
     }
+
+    [AvaloniaTest]
+    public void ActiveStation_HasASelectionOutline()
+    {
+        var vm = CreateViewModel();
+        vm.IsNowPlayingOpen = false;
+        var second = new StationWithFeedsDto
+        {
+            Station = new Station { Id = "s2", Name = "Berlin Daily" },
+        };
+        vm.Stations.Add(second);
+
+        var view = new MetroShellView { DataContext = vm };
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var outlines = view.GetVisualDescendants().OfType<Border>()
+            .Where(border => border.Classes.Contains("stationSelectionOutline"))
+            .ToList();
+
+        Assert.That(outlines, Has.Count.EqualTo(2), "every station tile owns an outline");
+
+        Border VisibleOutline() => outlines.Single(outline => outline.IsVisible);
+
+        Assert.That(VisibleOutline().DataContext, Is.SameAs(vm.Stations[0]),
+            "the active station alone carries the orange outline");
+
+        vm.SelectedStation = second;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.That(VisibleOutline().DataContext, Is.SameAs(second),
+            "the outline must follow the active station");
+
+        vm.SelectedStation = null;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.That(outlines.Any(outline => outline.IsVisible), Is.False,
+            "no station is active, so no tile is outlined");
+
+        window.Close();
+    }
+
+    [AvaloniaTest]
+    public void MiniPlayer_IsHiddenWithoutAnActiveStation()
+    {
+        var vm = CreateViewModel();
+        vm.IsNowPlayingOpen = false;
+        vm.SelectedStation = null;
+
+        var view = new MetroShellView { DataContext = vm };
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.That(view.FindControl<Border>("MiniPlayer")!.IsVisible, Is.False);
+        window.Close();
+    }
+
+    [AvaloniaTest]
+    public void MiniPlayer_KeepsPlaybackReachableOnTheStationGrid()
+    {
+        var vm = CreateViewModel();
+        vm.IsNowPlayingOpen = false;
+
+        var view = new MetroShellView { DataContext = vm };
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var miniPlayer = view.FindControl<Border>("MiniPlayer")!;
+        Assert.That(miniPlayer.IsVisible, Is.True,
+            "backing out of the player must leave a mini player on the grid");
+        Assert.That(view.FindControl<TextBlock>("MiniPlayerTitle")!.Text,
+            Is.EqualTo("The Last Train to Anywhere"));
+        Assert.That(view.FindControl<TextBlock>("MiniPlayerStation")!.Text,
+            Is.EqualTo("Morning Brief"));
+
+        Assert.That(view.FindControl<Button>("MiniPlayerPlayPause")!.Command,
+            Is.SameAs(vm.TogglePlayCommand));
+        Assert.That(view.FindControl<Button>("MiniPlayerNext")!.Command,
+            Is.SameAs(vm.SkipToNextCommand));
+
+        var open = view.FindControl<Button>("MiniPlayerOpen")!;
+        Assert.That(open.Command, Is.SameAs(vm.OpenNowPlayingCommand));
+        open.Command!.Execute(null);
+
+        Assert.That(vm.IsNowPlayingOpen, Is.True,
+            "the mini player must reopen the full player without switching stations");
+        window.Close();
+    }
 }

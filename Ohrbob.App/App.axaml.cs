@@ -27,6 +27,11 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         var viewModel = SharedViewModel ??= new MainViewModel();
+
+        // The application menu (App.axaml) binds to the same view model as the
+        // window, so its commands and IsEnabled state stay in sync.
+        DataContext = viewModel;
+
         if (_mediaSession == null)
         {
             AttachMediaSession(viewModel);
@@ -54,6 +59,21 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private void OnAboutClick(object? sender, EventArgs e)
+    {
+        var about = new AboutWindow { DataContext = SharedViewModel };
+
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime
+            { MainWindow: { } owner })
+        {
+            _ = about.ShowDialog(owner);
+        }
+        else
+        {
+            about.Show();
+        }
     }
 
     /// <summary>

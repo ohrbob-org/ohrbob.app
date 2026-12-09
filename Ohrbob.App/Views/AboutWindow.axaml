@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Ohrbob.App.ViewModels"
+        x:Class="Ohrbob.App.Views.AboutWindow"
+        x:DataType="vm:MainViewModel"
+        Title="About Ohrbob"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource MetroCanvasBrush}"
+        Foreground="{DynamicResource MetroInkBrush}">
+
+    <Grid RowDefinitions="6,Auto">
+        <Border Grid.Row="0" Background="{StaticResource MetroAccentBrush}" />
+
+        <StackPanel Grid.Row="1" Margin="28,24,28,26" Spacing="16">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <Image Source="avares://Ohrbob.App/Assets/ohrbob-app-icon.png"
+                       Width="64" Height="64" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Ohrbob" Classes="metroTitle" FontSize="34" />
+                    <TextBlock x:Name="VersionText" Text="{Binding AppVersionLabel}" Classes="metroLabel" />
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Text="Stations curate your feeds into a single queue. Listen without the noise."
+                       FontSize="13" TextWrapping="Wrap"
+                       Foreground="{DynamicResource MetroMutedBrush}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="ohrbob.org"
+                        Command="{Binding OpenLearnMoreCommand}"
+                        Classes="metroGhost" />
+                <Button Content="close" Click="OnCloseClick" Classes="metroPrimary"
+                        HorizontalContentAlignment="Center" IsCancel="True" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>
