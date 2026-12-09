@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Ohrbob.App.Desktop;
@@ -150,5 +152,71 @@ public class SingleInstanceTests
         var completed = await Task.WhenAny(received.Task, Task.Delay(TimeSpan.FromSeconds(10)));
         Assert.That(completed, Is.SameAs(received.Task), "the primary's endpoint did not survive the forwarder's disposal");
         Assert.That(await received.Task, Is.EqualTo("ohrbob://connect?server=still-alive&token=1"));
+    }
+
+    // macOS puts its temp directory under /var/folders/..., which can push the
+    // socket path past sockaddr_un.sun_path. .NET then refuses to bind and the
+    // launch silently becomes a second primary instead of forwarding its link,
+    // so the socket path has to fit on every platform.
+    [Test]
+    public void SocketPathFitsThePlatformLimitAndIsActuallyBound()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("The Unix single-instance channel is not used on Windows");
+        }
+
+        using var primary = new SingleInstance(NewName());
+        Assert.That(primary.TryAcquire(_ => { }), Is.True);
+
+        var path = primary.SocketPath;
+        Assert.That(Encoding.UTF8.GetByteCount(path), Is.LessThanOrEqualTo(103),
+            $"the socket path does not fit sockaddr_un.sun_path ('{path}')");
+        Assert.That(File.Exists(path), Is.True, "the primary did not bind its Unix socket");
+    }
+
+    // A runtime directory that is too long must not degrade into a second
+    // primary: the channel moves to a shorter directory instead.
+    [Test]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void OverlongRuntimeDirectoryFallsBackToAShorterChannelDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("The Unix single-instance channel is not used on Windows");
+        }
+
+        var longDirectory = Path.Combine(
+            Path.GetTempPath(), "ohrbob-test-" + new string('x', 64));
+        Directory.CreateDirectory(
+            longDirectory,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var previous = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+        Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", longDirectory);
+        try
+        {
+            using var primary = new SingleInstance(NewName());
+            Assert.That(primary.TryAcquire(_ => { }), Is.True);
+
+            Assert.That(primary.SocketPath, Does.Not.StartWith(longDirectory),
+                "the overlong runtime directory was used anyway");
+            Assert.That(Encoding.UTF8.GetByteCount(primary.SocketPath), Is.LessThanOrEqualTo(103),
+                $"the fallback socket path does not fit sockaddr_un.sun_path ('{primary.SocketPath}')");
+            Assert.That(File.Exists(primary.SocketPath), Is.True,
+                "the primary did not bind its Unix socket in the fallback directory");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", previous);
+            try
+            {
+                Directory.Delete(longDirectory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // A leftover test directory is harmless.
+            }
+        }
     }
 }

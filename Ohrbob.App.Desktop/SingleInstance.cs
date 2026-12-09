@@ -47,6 +47,12 @@ public sealed class SingleInstance : IDisposable
     private const int MaxMessageBytes = 64 * 1024;
     private const byte AckByte = 0x06;
 
+    // A Unix-domain socket path is stored in sockaddr_un.sun_path, which is 104
+    // bytes on macOS and 108 on Linux; .NET rejects anything longer. Keep a
+    // little headroom because macOS places the temp directory under
+    // /var/folders/<...>, which already consumes most of that budget.
+    private const int MaxUnixSocketPathLength = 100;
+
     // Linux socket options used to ask the kernel who is on the other end.
     private const int SolSocket = 1;
     private const int SoPeerCred = 17;
@@ -564,8 +570,11 @@ public sealed class SingleInstance : IDisposable
 
     private string LockFileName => "ohrbob-single-instance-" + ScopeKey + ".lock";
 
-    private string SocketPath =>
-        Path.Combine(ChannelDirectory, "ohrbob-single-instance-" + ScopeKey + ".sock");
+    // Kept short on purpose: the socket path has to fit sockaddr_un.sun_path,
+    // and macOS puts the temp directory under /var/folders/<...>.
+    private string SocketFileName => "ohrbob-" + ScopeKey + ".sock";
+
+    internal string SocketPath => Path.Combine(ChannelDirectory, SocketFileName);
 
     private string ScopeKey => ComputeScopeKey(_name);
 
@@ -573,50 +582,84 @@ public sealed class SingleInstance : IDisposable
     /// The directory that holds the lock file and socket. Prefers
     /// <c>$XDG_RUNTIME_DIR</c> (a private, user-owned runtime directory, which
     /// Flatpak also provides) and otherwise creates a <c>0700</c> directory
-    /// under the temp directory.
+    /// under the temp directory, falling back to <c>/tmp</c> when the temp path
+    /// is too long for a Unix socket.
     /// </summary>
-    private string ChannelDirectory
+    private string ChannelDirectory => _channelDirectory ??= ResolveChannelDirectory();
+
+    private string ResolveChannelDirectory()
     {
-        get
+        if (OperatingSystem.IsWindows())
         {
-            if (OperatingSystem.IsWindows())
-            {
-                throw new PlatformNotSupportedException("The Unix single-instance channel is not used on Windows");
-            }
+            throw new PlatformNotSupportedException("The Unix single-instance channel is not used on Windows");
+        }
 
-            if (_channelDirectory is not null)
-            {
-                return _channelDirectory;
-            }
+        // A runtime directory we did not create must already be private; a temp
+        // directory is ours to create, so it is checked after creation.
+        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+        if (IsPrivateDirectory(runtime) && SocketFitsIn(runtime!))
+        {
+            return runtime!;
+        }
 
-            var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-            if (IsPrivateDirectory(runtime))
-            {
-                _channelDirectory = runtime!;
-                return _channelDirectory;
-            }
+        var userTag = UserTag();
+        string[] candidates =
+        {
+            Path.Combine(Path.GetTempPath(), "ohrbob-" + userTag),
+            // macOS keeps its temp directory under /var/folders/..., which can
+            // push the socket path past sun_path. /tmp is a short alias to
+            // machine-wide storage and only ever holds a 0700 directory of ours.
+            Path.Combine("/tmp", "ohrbob-" + userTag),
+        };
 
-            var fallback = Path.Combine(Path.GetTempPath(), "ohrbob-" + UserTag());
+        IOException? lastError = null;
+        foreach (var candidate in candidates)
+        {
             try
             {
                 Directory.CreateDirectory(
-                    fallback,
+                    candidate,
                     UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
             catch (Exception ex)
             {
-                Log.Debug(ex, "Failed to create the single-instance fallback directory");
+                Log.Debug(ex, "Failed to create the single-instance directory '{Directory}'", candidate);
+                lastError = new IOException($"Could not create '{candidate}'.", ex);
+                continue;
             }
 
-            if (!IsPrivateDirectory(fallback))
+            if (!IsPrivateDirectory(candidate))
             {
-                throw new IOException(
-                    $"Could not obtain a private directory for the single-instance channel ('{fallback}')");
+                lastError = new IOException(
+                    $"Could not obtain a private directory for the single-instance channel ('{candidate}').");
+                continue;
             }
 
-            _channelDirectory = fallback;
-            return _channelDirectory;
+            // A path that is too long cannot be bound at all: .NET throws and
+            // the launch would silently become a second primary instead of
+            // forwarding its link.
+            if (!SocketFitsIn(candidate))
+            {
+                lastError = new IOException(
+                    $"The single-instance socket path under '{candidate}' is too long for this platform.");
+                continue;
+            }
+
+            return candidate;
         }
+
+        throw lastError
+            ?? new IOException("Could not obtain a private directory for the single-instance channel.");
+    }
+
+    private bool SocketFitsIn(string directory)
+    {
+        var path = Path.Combine(directory, SocketFileName);
+
+        // Both the character count and the UTF-8 byte count are checked because
+        // the platforms validate the sockaddr_un path differently.
+        return path.Length <= MaxUnixSocketPathLength
+            && Encoding.UTF8.GetByteCount(path) <= MaxUnixSocketPathLength;
     }
 
     private static bool IsPrivateDirectory(string? path)
