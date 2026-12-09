@@ -106,7 +106,7 @@
                 <Setter Property="LineHeight" Value="54" />
             </Style>
             <Style Selector="Grid#StationsHeader">
-                <Setter Property="Margin" Value="16,20,16,10" />
+                <Setter Property="Margin" Value="16,30,16,10" />
             </Style>
             <Style Selector="ItemsControl#StationGrid">
                 <Setter Property="Margin" Value="16,4,16,18" />

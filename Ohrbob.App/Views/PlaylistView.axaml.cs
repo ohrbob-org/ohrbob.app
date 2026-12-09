@@ -127,8 +127,10 @@ public partial class PlaylistView : UserControl
     {
         var safe = _insets?.SafeAreaPadding ?? default;
 
+        // 30 keeps the playlist title in the same row as the now-playing title,
+        // which is pushed below the ~28pt macOS titlebar.
         PlaylistHeader.Margin = new Thickness(
-            28 + safe.Left, 26 + safe.Top, 24 + safe.Right, 0);
+            28 + safe.Left, 30 + safe.Top, 24 + safe.Right, 0);
         PlaylistList.Margin = new Thickness(
             12 + safe.Left, 0, 12 + safe.Right, 12 + safe.Bottom);
         UpdateHeaderInset();

@@ -71,7 +71,7 @@
                 <Setter Property="FontSize" Value="58" />
             </Style>
             <Style Selector="Grid#OnboardingHeader">
-                <Setter Property="Margin" Value="20,20,20,0" />
+                <Setter Property="Margin" Value="20,30,20,0" />
             </Style>
             <Style Selector="Grid#OnboardingBody">
                 <Setter Property="Margin" Value="20,0,20,0" />

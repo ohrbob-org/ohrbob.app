@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.NUnit;
 using NUnit.Framework;
@@ -212,6 +213,28 @@ public class OnboardingConnectTests
             "the connect panel should use the screen minus the outer gutter only");
         Assert.That(button.Bounds.Width, Is.GreaterThanOrEqualTo(250),
             "the hosted-connect button needs enough room for its full label");
+
+        window.Close();
+    }
+
+    // The onboarding header must stay clear of the macOS traffic lights when
+    // the client area is extended into the titlebar.
+    [AvaloniaTest]
+    public void NarrowLayout_KeepsTheHeaderBelowTheMacOSTitleBar()
+    {
+        var (window, view, _) = ShowOnboarding();
+        window.Width = 380;
+        window.Height = 820;
+        window.UpdateLayout();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var header = view.FindControl<Grid>("OnboardingHeader")!;
+        var logo = view.FindControl<Image>("OnboardingLogo")!;
+
+        Assert.That(header.Margin.Top, Is.GreaterThanOrEqualTo(28),
+            "the onboarding header must start below the macOS titlebar");
+        Assert.That(logo.TranslatePoint(default, view)!.Value.Y, Is.GreaterThanOrEqualTo(28),
+            "the onboarding logo must start below the macOS titlebar");
 
         window.Close();
     }

@@ -1542,6 +1542,61 @@ public class MetroShellLayoutTests
         window.Close();
     }
 
+    // On macOS the client area extends into the titlebar, where the traffic
+    // lights sit in the top ~28pt. Anything interactive must start below that
+    // band at every width, or its top edge would be swallowed by the titlebar.
+    [AvaloniaTest]
+    public void StationsHeader_ProfileMenu_StartsBelowTheMacOSWindowTitleBar()
+    {
+        const double TitleBarHeight = 28;
+
+        foreach (var width in new[] { 1200.0, 360.0 })
+        {
+            var vm = CreateViewModel();
+            vm.IsNowPlayingOpen = false;
+            var view = new MetroShellView { DataContext = vm };
+            var window = new Window { Width = width, Height = 800, Content = view };
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var profile = view.FindControl<Button>("ProfileMenuButton")!;
+            Assert.That(profile.TranslatePoint(default, view)!.Value.Y,
+                Is.GreaterThanOrEqualTo(TitleBarHeight),
+                $"the profile menu must start below the macOS titlebar at {width}px");
+
+            window.Close();
+        }
+    }
+
+    [AvaloniaTest]
+    public void NowPlayingHeaderActions_StartBelowTheMacOSWindowTitleBar()
+    {
+        const double TitleBarHeight = 28;
+
+        foreach (var width in new[] { 1200.0, 360.0 })
+        {
+            var vm = CreateViewModel();
+            vm.IsNowPlayingOpen = true;
+            var view = new MetroShellView { DataContext = vm };
+            var window = new Window { Width = width, Height = 800, Content = view };
+            window.Show();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var nowPlaying = view.GetVisualDescendants().OfType<NowPlayingView>().Single();
+            foreach (var name in new[] { "BackToStations", "StationSettingsButton" })
+            {
+                var button = nowPlaying.FindControl<Button>(name)!;
+                Assert.That(button.TranslatePoint(default, view)!.Value.Y,
+                    Is.GreaterThanOrEqualTo(TitleBarHeight),
+                    $"'{name}' must start below the macOS titlebar at {width}px");
+            }
+
+            window.Close();
+        }
+    }
+
     [AvaloniaTest]
     public void NarrowStationsHeader_DoesNotSqueezeTheHeadline()
     {
