@@ -7,7 +7,7 @@
         mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
         x:Class="Ohrbob.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Icon="avares://Ohrbob.App/Assets/ohrbob-logo.png"
+        Icon="avares://Ohrbob.App/Assets/ohrbob-app-icon.png"
         Title="Ohrbob"
         Width="1100" Height="760"
         MinWidth="360" MinHeight="560"
@@ -16,6 +16,105 @@
     <Design.DataContext>
         <vm:MainViewModel />
     </Design.DataContext>
+
+    <!-- macOS puts these menus in the global menu bar. NativeMenu is ignored on
+         Windows and Linux, where the in-window UI is the only menu. -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="File">
+                <NativeMenu>
+                    <NativeMenuItem Header="Connect with ohrbob.org…"
+                                    Command="{Binding OpenHostedConnectPageCommand}"
+                                    IsVisible="{Binding !IsConnected}" />
+                    <NativeMenuItem Header="Scan QR Code…"
+                                    Command="{Binding ScanQrCodeCommand}"
+                                    IsVisible="{Binding !IsConnected}"
+                                    IsEnabled="{Binding CanScanQrCode}" />
+                    <NativeMenuItem Header="Refresh Stations"
+                                    Gesture="Meta+R"
+                                    Command="{Binding RefreshAllCommand}"
+                                    IsVisible="{Binding IsConnected}" />
+                    <NativeMenuItem Header="Disconnect"
+                                    Command="{Binding DisconnectCommand}"
+                                    IsVisible="{Binding IsConnected}" />
+                    <NativeMenuItemSeparator />
+                    <NativeMenuItem Header="Close Window" Gesture="Meta+W"
+                                    Click="OnCloseWindowClick" />
+                </NativeMenu>
+            </NativeMenuItem>
+
+            <NativeMenuItem Header="Edit">
+                <NativeMenu>
+                    <NativeMenuItem Header="Undo" Gesture="Meta+Z"
+                                    Click="OnEditUndoClick" />
+                    <NativeMenuItem Header="Redo" Gesture="Meta+Shift+Z"
+                                    Click="OnEditRedoClick" />
+                    <NativeMenuItemSeparator />
+                    <NativeMenuItem Header="Cut" Gesture="Meta+X"
+                                    Click="OnEditCutClick" />
+                    <NativeMenuItem Header="Copy" Gesture="Meta+C"
+                                    Click="OnEditCopyClick" />
+                    <NativeMenuItem Header="Paste" Gesture="Meta+V"
+                                    Click="OnEditPasteClick" />
+                    <NativeMenuItem Header="Select All" Gesture="Meta+A"
+                                    Click="OnEditSelectAllClick" />
+                </NativeMenu>
+            </NativeMenuItem>
+
+            <NativeMenuItem Header="Playback">
+                <NativeMenu>
+                    <NativeMenuItem Header="Play/Pause" Gesture="Meta+P"
+                                    Command="{Binding TogglePlayCommand}"
+                                    IsEnabled="{Binding CanControlPlayback}" />
+                    <NativeMenuItem Header="Next Episode" Gesture="Meta+Shift+N"
+                                    Command="{Binding SkipToNextCommand}"
+                                    IsEnabled="{Binding CanControlPlayback}" />
+                    <NativeMenuItem Header="Previous Episode" Gesture="Meta+Shift+B"
+                                    Command="{Binding SkipToPreviousCommand}"
+                                    IsEnabled="{Binding CanControlPlayback}" />
+                    <NativeMenuItemSeparator />
+                    <NativeMenuItem Header="Back 15 Seconds"
+                                    Command="{Binding SeekBackCommand}"
+                                    IsEnabled="{Binding CanControlPlayback}" />
+                    <NativeMenuItem Header="Forward 30 Seconds"
+                                    Command="{Binding SeekForwardCommand}"
+                                    IsEnabled="{Binding CanControlPlayback}" />
+                    <NativeMenuItemSeparator />
+                    <NativeMenuItem Header="Up Next"
+                                    Command="{Binding ToggleUpNextCommand}"
+                                    IsEnabled="{Binding CanControlPlayback}" />
+                </NativeMenu>
+            </NativeMenuItem>
+
+            <NativeMenuItem Header="View">
+                <NativeMenu>
+                    <NativeMenuItem Header="Stations" Gesture="Meta+1"
+                                    Command="{Binding ShowStationsCommand}" />
+                    <NativeMenuItem Header="Playlist" Gesture="Meta+2"
+                                    Command="{Binding ShowPlaylistCommand}"
+                                    IsEnabled="{Binding IsNowPlayingOpen}" />
+                    <NativeMenuItemSeparator />
+                    <NativeMenuItem Header="Toggle Sidebar" Gesture="Meta+Control+S"
+                                    Command="{Binding ToggleSidebarCommand}" />
+                </NativeMenu>
+            </NativeMenuItem>
+
+            <NativeMenuItem Header="Window">
+                <NativeMenu>
+                    <NativeMenuItem Header="Minimize" Gesture="Meta+M"
+                                    Click="OnMinimizeWindowClick" />
+                    <NativeMenuItem Header="Zoom" Click="OnZoomWindowClick" />
+                </NativeMenu>
+            </NativeMenuItem>
+
+            <NativeMenuItem Header="Help">
+                <NativeMenu>
+                    <NativeMenuItem Header="Ohrbob Website"
+                                    Command="{Binding OpenLearnMoreCommand}" />
+                </NativeMenu>
+            </NativeMenuItem>
+        </NativeMenu>
+    </NativeMenu.Menu>
 
     <Grid>
         <views:MainView />

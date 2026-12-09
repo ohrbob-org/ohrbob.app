@@ -1,14 +1,30 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Ohrbob.App.App"
-             Name="org.ohrbob.ohrbob"
+             Name="Ohrbob"
              xmlns:local="using:Ohrbob.App"
+             xmlns:vm="using:Ohrbob.App.ViewModels"
+             x:DataType="vm:MainViewModel"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
     <Application.DataTemplates>
         <local:ViewLocator />
     </Application.DataTemplates>
+
+    <!-- The macOS app menu (the leftmost menu in the menu bar). Avalonia appends
+         the standard Services, Hide and Quit items after these. -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="About Ohrbob" Click="OnAboutClick" />
+            <NativeMenuItem Header="Station Settings…" Gesture="Meta+OemComma"
+                            Command="{Binding OpenSettingsCommand}"
+                            IsEnabled="{Binding CanControlPlayback}" />
+            <NativeMenuItem Header="Manage Profile…"
+                            Command="{Binding OpenProfileSettingsCommand}"
+                            IsEnabled="{Binding IsConnected}" />
+        </NativeMenu>
+    </NativeMenu.Menu>
 
     <Application.Resources>
         <ResourceDictionary>
@@ -33,6 +49,7 @@
 
             <!-- Metro/Modern UI accents -->
             <SolidColorBrush x:Key="MetroAccentBrush" Color="{StaticResource OhrbobStrongOrange}" />
+            <SolidColorBrush x:Key="MetroSelectionOutlineBrush" Color="#B3FC5D00" />
             <SolidColorBrush x:Key="MetroAccentSoftBrush" Color="{StaticResource OhrbobOrangeLight}" />
             <SolidColorBrush x:Key="MetroVioletBrush" Color="{StaticResource OhrbobLightBlue}" />
             <SolidColorBrush x:Key="MetroYellowBrush" Color="{StaticResource OhrbobYellow}" />

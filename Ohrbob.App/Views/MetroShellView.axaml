@@ -117,7 +117,7 @@
     <Grid Background="{DynamicResource MetroCanvasBrush}">
         <!-- Screen 2: the station grid / Metro start screen. -->
         <Border x:Name="StationsLayer" Classes="screen" Classes.closed="{Binding IsNowPlayingOpen}">
-            <Grid>
+            <Grid RowDefinitions="*,Auto">
                 <!-- The list owns the whole screen so it can scroll behind the
                      title once the header has collapsed. -->
                 <RefreshContainer x:Name="StationsRefresh"
@@ -186,6 +186,21 @@
                                                         </Border>
                                                     </StackPanel>
                                                 </Grid>
+
+                                                <!-- The active station keeps a translucent orange
+                                                     outline, including after returning from the
+                                                     player. -->
+                                                <Border Classes="stationSelectionOutline"
+                                                        BorderBrush="{StaticResource MetroSelectionOutlineBrush}"
+                                                        BorderThickness="3"
+                                                        IsHitTestVisible="False">
+                                                    <Border.IsVisible>
+                                                        <MultiBinding Converter="{x:Static views:ReferenceEqualsConverter.Instance}">
+                                                            <Binding />
+                                                            <Binding Path="$parent[views:MetroShellView].DataContext.SelectedStation" />
+                                                        </MultiBinding>
+                                                    </Border.IsVisible>
+                                                </Border>
                                             </Panel>
                                         </Border>
                                     </Button>
@@ -282,6 +297,86 @@
                                     Command="{Binding OpenHostedConnectPageCommand}" />
                         </StackPanel>
                     </StackPanel>
+                </Border>
+
+                <!-- Persistent mini player: keeps the active station reachable
+                     after backing out of the full-screen player. Clicking the
+                     track reopens it without restarting playback. -->
+                <Border x:Name="MiniPlayer" Grid.Row="1"
+                        IsVisible="{Binding CanControlPlayback}"
+                        Background="{DynamicResource MetroChromeBrush}"
+                        BorderBrush="{DynamicResource MetroHairlineBrush}"
+                        BorderThickness="0,1,0,0">
+                    <Grid RowDefinitions="2,Auto">
+                        <ProgressBar x:Name="MiniPlayerProgress" Grid.Row="0"
+                                     Height="2" Minimum="0" Maximum="{Binding SeekMaximum}"
+                                     Value="{Binding PositionSeconds}"
+                                     Foreground="{StaticResource MetroAccentBrush}"
+                                     Background="Transparent" />
+
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto"
+                              ColumnSpacing="12" Margin="14,8,12,8">
+                            <Button x:Name="MiniPlayerOpen" Grid.Column="0"
+                                    Classes="metroTile"
+                                    Command="{Binding OpenNowPlayingCommand}"
+                                    ToolTip.Tip="Open player">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Border Width="44" Height="44" ClipToBounds="True"
+                                            Background="{DynamicResource MetroTileBrush}">
+                                        <Panel>
+                                            <PathIcon Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A3,3 0 0,0 7,16A3,3 0 0,0 10,19A3,3 0 0,0 13,16V7H17V5H12V3Z"
+                                                      Width="20" Height="20"
+                                                      Foreground="{DynamicResource MetroMutedBrush}"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center" />
+                                            <Image services:ImageLoader.Source="{Binding CurrentEpisodeCoverUrl}"
+                                                   services:ImageLoader.MaxWidth="128"
+                                                   Stretch="UniformToFill"
+                                                   IsVisible="{Binding CurrentEpisodeCoverUrl, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        </Panel>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                        <TextBlock x:Name="MiniPlayerTitle"
+                                                   Text="{Binding CurrentEpisodeTitle}"
+                                                   FontSize="13" FontWeight="Bold"
+                                                   MaxLines="1" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource MetroInkBrush}" />
+                                        <TextBlock x:Name="MiniPlayerStation"
+                                                   Text="{Binding SelectedStation.Station.Name}"
+                                                   FontSize="11" MaxLines="1"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource MetroMutedBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="MiniPlayerPlayPause" Classes="metroTool"
+                                        Command="{Binding TogglePlayCommand}"
+                                        ToolTip.Tip="Play / pause">
+                                    <Panel>
+                                        <PathIcon Data="M8,5 L21,14 L8,23 Z" Margin="2,0,0,0"
+                                                  Width="18" Height="18"
+                                                  Foreground="{DynamicResource MetroInkBrush}"
+                                                  IsVisible="{Binding !IsPlaying}" />
+                                        <PathIcon Data="M6,5 H11 V23 H6 Z M15,5 H20 V23 H15 Z"
+                                                  Width="18" Height="18"
+                                                  Foreground="{DynamicResource MetroInkBrush}"
+                                                  IsVisible="{Binding IsPlaying}" />
+                                    </Panel>
+                                </Button>
+                                <Button x:Name="MiniPlayerNext" Classes="metroTool"
+                                        Command="{Binding SkipToNextCommand}"
+                                        ToolTip.Tip="Next episode">
+                                    <PathIcon Data="M13,19 L22,12 L13,5 Z M2,19 L11,12 L2,5 Z"
+                                              Width="16" Height="16"
+                                              Foreground="{DynamicResource MetroInkBrush}" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
                 </Border>
             </Grid>
         </Border>

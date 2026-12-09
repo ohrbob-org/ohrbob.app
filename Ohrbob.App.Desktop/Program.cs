@@ -1,5 +1,6 @@
 ﻿using System;
 using Avalonia;
+using Ohrbob.App.Desktop.Media;
 using Ohrbob.App.Services;
 using Ohrbob.App.Services.Media;
 using Serilog;
@@ -19,6 +20,10 @@ sealed class Program
         if (OperatingSystem.IsLinux())
         {
             MediaSessionHost.Factory = () => MprisMediaSession.Create();
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            MediaSessionHost.Factory = () => MacMediaSession.Create();
         }
 
         QrScannerProvider.Current = new DesktopQrScanner();

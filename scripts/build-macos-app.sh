@@ -49,6 +49,12 @@ echo "=> Assembling the bundle..."
 mkdir -p "${BUNDLE}/Contents/Resources"
 install -m644 Ohrbob.App.Desktop/Info.plist "${BUNDLE}/Contents/Info.plist"
 
+# Finder, the Dock and Launch Services read the icon from the bundle (see
+# CFBundleIconFile in Info.plist). AppIcon.icns is generated from the 1024 px
+# artwork with:
+#   iconutil -c icns <iconset> -o Ohrbob.App.Desktop/AppIcon.icns
+install -m644 Ohrbob.App.Desktop/AppIcon.icns "${BUNDLE}/Contents/Resources/AppIcon.icns"
+
 # Launch Services and Finder read the version from the bundle, not the assembly.
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" \
     "${BUNDLE}/Contents/Info.plist"
