@@ -158,8 +158,10 @@ public partial class NowPlayingView : UserControl
     {
         var safe = _insets?.SafeAreaPadding ?? default;
 
+        // 30 leaves the back/settings buttons below the ~28pt macOS titlebar
+        // when the desktop window extends its content into it.
         var headerMargin = new Thickness(
-            24 + safe.Left, 26 + safe.Top, 32 + safe.Right, 0);
+            24 + safe.Left, 30 + safe.Top, 32 + safe.Right, 0);
         NowPlayingHeader.Margin = headerMargin;
         NowPlayingHeaderActions.Margin = headerMargin;
         NowPlayingDetailsScroll.Margin = new Thickness(

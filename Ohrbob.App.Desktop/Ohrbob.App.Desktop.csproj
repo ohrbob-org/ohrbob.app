@@ -26,6 +26,12 @@
     <ProjectReference Include="..\Ohrbob.App\Ohrbob.App.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The tests assert on the single-instance channel paths (see
+         SingleInstanceTests), which are internals by design. -->
+    <InternalsVisibleTo Include="Ohrbob.App.Tests" />
+  </ItemGroup>
+
   <!-- On Linux, desktop shells (like GNOME) strictly rely on .desktop files to show dock/taskbar icons. 
        This target automatically installs the .desktop file and icon to the developer's local environment 
        during debug builds, so Rider / dotnet run shows the correct application logo. -->

@@ -137,7 +137,7 @@
              row stays empty and the title sits in the same place as on the
              other pages. -->
         <StackPanel x:Name="PlaylistHeader" VerticalAlignment="Top"
-                    Margin="28,26,24,0" IsHitTestVisible="False">
+                    Margin="28,30,24,0" IsHitTestVisible="False">
             <Grid Height="40" />
             <views:MetroTitleHost x:Name="PlaylistTitleHost" Margin="0,8,0,0">
                 <TextBlock x:Name="PlaylistTitle" Text="playlist" Classes="metroDisplay"

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Entitlements for a Developer ID signed (hardened runtime) macOS bundle. The
+  ad-hoc build does not need them, but the hardened runtime otherwise kills the
+  app: CoreCLR compiles IL to machine code at startup, loads native libraries
+  (OpenCV, Skia, SoundFlow) and the QR scanner opens the camera.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The JIT needs both: one to map executable pages, one to write to them
+	     before they are made executable. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+	<!-- Third-party native libraries are not signed by Apple; library
+	     validation would refuse to load them. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+	<!-- Hardened Runtime resource access for the QR scanner. -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
+</dict>
+</plist>

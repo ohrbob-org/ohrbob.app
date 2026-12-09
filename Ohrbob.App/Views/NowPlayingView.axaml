@@ -293,7 +293,7 @@
                  layer ignores input so drags still reach the details. -->
             <Grid x:Name="NowPlayingHeader" Grid.Row="0" Grid.RowSpan="2"
                   RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto"
-                  Margin="24,26,32,0" VerticalAlignment="Top" IsHitTestVisible="False">
+                  Margin="24,30,32,0" VerticalAlignment="Top" IsHitTestVisible="False">
                 <Grid Grid.Row="0" Grid.ColumnSpan="3" Height="40" />
                 <views:MetroTitleHost x:Name="NowPlayingStationTitleHost" Grid.Row="1" Grid.ColumnSpan="3"
                                       Margin="0,8,0,0">
@@ -306,7 +306,7 @@
 
             <Grid x:Name="NowPlayingHeaderActions" Grid.Row="0" Grid.RowSpan="2"
                   RowDefinitions="Auto" ColumnDefinitions="Auto,*,Auto"
-                  Margin="24,26,32,0" VerticalAlignment="Top">
+                  Margin="24,30,32,0" VerticalAlignment="Top">
                 <Button x:Name="BackToStations" Grid.Row="0" Grid.Column="0" Classes="metroGhost"
                         Command="{Binding ShowStationsCommand}"
                         Width="40" Height="40" Padding="0" Margin="0,0,8,0"

@@ -84,6 +84,42 @@ To run the full test suite (including unit tests and headless UI E2E tests):
 dotnet test Ohrbob.App.Tests/Ohrbob.App.Tests.csproj
 ```
 
+### Build the macOS app
+
+`scripts/build-macos-app.sh` publishes a self-contained bundle to `dist/Ohrbob.app`:
+
+```bash
+./scripts/build-macos-app.sh            # Apple Silicon (osx-arm64)
+./scripts/build-macos-app.sh osx-x64    # Intel Mac
+```
+
+It must run on macOS, because producing the Mach-O executable needs the Apple
+toolchain. The bundle is ad-hoc signed by default: that is enough to start it
+locally (Apple Silicon refuses to run unsigned code at all), but Gatekeeper
+still rejects it on other machines.
+
+For a distributable build, export a Developer ID identity and the notarization
+credentials:
+
+```bash
+export MACOS_SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+
+# Either a notarytool keychain profile (xcrun notarytool store-credentials) …
+export MACOS_NOTARY_PROFILE=ohrbob-notary
+
+# … or the Apple ID credentials directly
+export MACOS_NOTARY_APPLE_ID=you@example.com
+export MACOS_NOTARY_TEAM_ID=TEAMID
+export MACOS_NOTARY_PASSWORD=app-specific-password
+
+./scripts/build-macos-app.sh
+```
+
+A notarized run staples the ticket to `dist/Ohrbob.app` and leaves
+`dist/Ohrbob.zip` ready to upload. The release workflow does the same on a
+macOS runner once the `MACOS_SIGNING_*` and `MACOS_NOTARY_*` repository secrets
+are configured; without them the macOS artifact is ad-hoc signed.
+
 
 ### Build the Android APK
 

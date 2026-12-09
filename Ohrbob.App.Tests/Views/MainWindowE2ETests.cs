@@ -79,6 +79,19 @@ public class MainWindowE2ETests
         Assert.That(vm.IsConnected, Is.False);
     }
 
+    // macOS draws a transparent titlebar when the client area is extended, so
+    // the app paints the background behind the traffic lights instead of
+    // showing a separate band. Other platforms keep their native decorations.
+    [AvaloniaTest]
+    public void MainWindow_ExtendsContentIntoTheTitleBarOnMacOSOnly()
+    {
+        var window = new MainWindow();
+
+        Assert.That(window.ExtendClientAreaToDecorationsHint, Is.EqualTo(OperatingSystem.IsMacOS()));
+        Assert.That(window.WindowDecorations, Is.EqualTo(Avalonia.Controls.WindowDecorations.Full),
+            "extending must keep the native traffic lights, not remove the window chrome");
+    }
+
     [AvaloniaTest]
     public async Task MainWindow_ConnectCommand_SavesConfigAndSetsConnected()
     {
