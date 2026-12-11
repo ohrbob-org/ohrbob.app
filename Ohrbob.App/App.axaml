@@ -282,11 +282,38 @@
             <Setter Property="Foreground" Value="{DynamicResource AppForegroundBrush}"/>
         </Style>
 
+        <!-- Shared press feedback: every button depresses slightly and springs
+             back, matching the station tiles. -->
         <Style Selector="Button">
             <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="FontFamily" Value="{StaticResource InterFont}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="RenderTransformOrigin" Value="50%,50%"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform"
+                                                   Duration="0:0:0.16" Easing="BackEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.97)"/>
+        </Style>
+
+        <!-- List rows are tapped as often as buttons (playlist, up-next,
+             station switcher), so they get the same feedback. -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="RenderTransformOrigin" Value="50%,50%"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform"
+                                                   Duration="0:0:0.16" Easing="BackEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ListBoxItem:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.98)"/>
         </Style>
 
         <!-- .btn-primary -->
