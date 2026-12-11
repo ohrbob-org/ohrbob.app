@@ -118,6 +118,17 @@
 
     <Grid>
         <views:MainView />
+
+        <!-- The client area is extended into the native titlebar on macOS
+             (see MainWindow.axaml.cs). Mark this transparent strip as the
+             titlebar so the platform turns clicks and drags into a window
+             move, while still leaving the native traffic lights interactive. -->
+        <Border x:Name="MacTitleBar"
+                Height="28"
+                VerticalAlignment="Top"
+                Background="Transparent"
+                IsVisible="False"
+                WindowDecorationProperties.ElementRole="TitleBar" />
     </Grid>
 
 </Window>

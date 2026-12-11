@@ -2,7 +2,11 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Net.Http;
+using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Headless.NUnit;
+using Avalonia.Input;
+using Avalonia.Layout;
 using NUnit.Framework;
 using Ohrbob.App.Services;
 using Ohrbob.App.ViewModels;
@@ -90,6 +94,15 @@ public class MainWindowE2ETests
         Assert.That(window.ExtendClientAreaToDecorationsHint, Is.EqualTo(OperatingSystem.IsMacOS()));
         Assert.That(window.WindowDecorations, Is.EqualTo(Avalonia.Controls.WindowDecorations.Full),
             "extending must keep the native traffic lights, not remove the window chrome");
+
+        var titleBar = window.FindControl<Border>("MacTitleBar");
+        Assert.That(titleBar, Is.Not.Null,
+            "the extended client area needs an explicit titlebar drag surface");
+        Assert.That(titleBar!.IsVisible, Is.EqualTo(OperatingSystem.IsMacOS()));
+        Assert.That(WindowDecorationProperties.GetElementRole(titleBar),
+            Is.EqualTo(WindowDecorationsElementRole.TitleBar),
+            "the top strip must be registered as a titlebar for window dragging");
+        Assert.That(titleBar.VerticalAlignment, Is.EqualTo(VerticalAlignment.Top));
     }
 
     [AvaloniaTest]
