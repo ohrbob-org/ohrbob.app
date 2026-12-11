@@ -259,12 +259,21 @@
                                     </Border>
                                 </Flyout>
                             </Button.Flyout>
-                            <Border x:Name="ProfileAvatar" Width="34" Height="34"
+                            <Border x:Name="ProfileAvatar" Width="34" Height="34" ClipToBounds="True"
                                     Background="{Binding ProfileColorHex, Converter={x:Static views:HexColorBrushConverter.Instance}}">
-                                <TextBlock x:Name="ProfileInitialText" Text="{Binding ProfileInitial}"
-                                           FontFamily="{StaticResource SulphurPoint}"
-                                           FontSize="17" FontWeight="Bold" Foreground="White"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Panel>
+                                    <!-- The initial stays behind the portrait: if the image is
+                                         not cached yet (or fails to load) it remains the fallback. -->
+                                    <TextBlock x:Name="ProfileInitialText" Text="{Binding ProfileInitial}"
+                                               FontFamily="{StaticResource SulphurPoint}"
+                                               FontSize="17" FontWeight="Bold" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Image x:Name="ProfilePortraitImage"
+                                           services:ImageLoader.Source="{Binding ProfilePortraitUrl}"
+                                           services:ImageLoader.MaxWidth="96"
+                                           Stretch="UniformToFill"
+                                           IsVisible="{Binding HasProfilePortrait}" />
+                                </Panel>
                             </Border>
                         </Button>
                     </StackPanel>

@@ -12,6 +12,7 @@ using Avalonia.Headless.NUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NUnit.Framework;
@@ -1773,16 +1774,62 @@ public class MetroShellLayoutTests
 
         var avatar = view.FindControl<Border>("ProfileAvatar")!;
         var initial = view.FindControl<TextBlock>("ProfileInitialText")!;
+        var portrait = view.FindControl<Image>("ProfilePortraitImage")!;
         var header = view.FindControl<Grid>("StationsHeader")!;
 
         Assert.That(initial.Text, Is.EqualTo("K"),
             "the profile avatar shows only the first letter");
+        Assert.That(initial.IsEffectivelyVisible, Is.True,
+            "without a portrait the initial is the fallback");
+        Assert.That(portrait.IsEffectivelyVisible, Is.False,
+            "there is no portrait to show");
         Assert.That(avatar.Background, Is.InstanceOf<ISolidColorBrush>());
         Assert.That(((ISolidColorBrush)avatar.Background!).Color, Is.EqualTo(Color.Parse("#3B82F6")),
             "the avatar uses the profile's color");
         Assert.That(header.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "kai"), Is.False,
             "the full profile name is no longer shown in the header");
         window.Close();
+    }
+
+    [AvaloniaTest]
+    public void StationsHeader_ShowsTheCachedProfilePortraitInsteadOfTheInitial()
+    {
+        const string portraitUrl = "https://example.com/images/portraits/kai.webp";
+        var png = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9kAAAAASUVORK5CYII=");
+
+        ImageLoader.ClearMemoryCacheForTests();
+        try
+        {
+            // Preload the same memory-cache entry the real loader writes, so the
+            // view must use the cached portrait rather than going to the network.
+            ImageLoader.AddToMemoryCacheForTests($"{portraitUrl}|96", new Bitmap(new MemoryStream(png)));
+
+            var vm = CreateViewModel();
+            vm.ProfileColor = "#3b82f6";
+            vm.ProfilePortraitUrl = portraitUrl;
+            var view = new MetroShellView { DataContext = vm };
+            var window = new Window { Width = 900, Height = 700, Content = view };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var portrait = view.FindControl<Image>("ProfilePortraitImage")!;
+            var initial = view.FindControl<TextBlock>("ProfileInitialText")!;
+
+            Assert.That(portrait.IsEffectivelyVisible, Is.True,
+                "a profile with a portrait shows the image");
+            Assert.That(portrait.Source, Is.Not.Null,
+                "the portrait is served from the local image cache");
+            Assert.That(initial.Text, Is.EqualTo("K"),
+                "the initial remains available behind the portrait as a fallback");
+            Assert.That(initial.IsEffectivelyVisible, Is.True,
+                "the initial is not hidden, so a failed portrait load still shows it");
+            window.Close();
+        }
+        finally
+        {
+            ImageLoader.ClearMemoryCacheForTests();
+        }
     }
 
     [AvaloniaTest]

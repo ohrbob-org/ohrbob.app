@@ -36,6 +36,7 @@ public class OfflineStateServiceTests
         {
             ActiveStationId = "s2",
             ProfileName = "Kai",
+            ProfilePortraitUrl = "https://example.com/images/portraits/kai.webp",
             Stations = new List<StationWithFeedsDto>
             {
                 new() { Station = new Station { Id = "s1", Name = "One" } },
@@ -52,6 +53,8 @@ public class OfflineStateServiceTests
 
         Assert.That(loaded!.ActiveStationId, Is.EqualTo("s2"));
         Assert.That(loaded.ProfileName, Is.EqualTo("Kai"));
+        Assert.That(loaded.ProfilePortraitUrl,
+            Is.EqualTo("https://example.com/images/portraits/kai.webp"));
         Assert.That(loaded.Stations.Select(s => s.Station!.Id), Is.EqualTo(new[] { "s1", "s2" }));
         Assert.That(loaded.StationStates["s1"].PositionSeconds, Is.EqualTo(10));
         Assert.That(loaded.StationStates["s2"].IsAging, Is.True);
