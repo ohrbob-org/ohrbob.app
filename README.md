@@ -130,6 +130,18 @@ macOS runner once the `MACOS_SIGNING_*` and `MACOS_NOTARY_*` repository secrets
 are configured; without them the macOS artifact is ad-hoc signed.
 
 
+### Run the iOS app
+
+`scripts/run-ios-devicehub.sh` builds the Debug simulator app and runs it in Xcode's Device Hub:
+
+```bash
+./scripts/run-ios-devicehub.sh              # first available iPhone simulator
+./scripts/run-ios-devicehub.sh --list       # show available iPhone simulators
+./scripts/run-ios-devicehub.sh "iPhone 17 Pro"
+```
+
+It requires Xcode and the iOS workload (`dotnet workload install ios`).
+
 ### Build the Android APK
 
 `scripts/build-android-apk.sh` builds the release APK; the release workflow uses the same script, so a local build matches CI.
