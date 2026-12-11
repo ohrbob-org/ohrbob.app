@@ -94,11 +94,6 @@ jobs:
     name: macOS app
     runs-on: macos-latest
     needs: version
-    strategy:
-      fail-fast: false
-      matrix:
-        # The bundle is always thin, so each architecture gets its own archive.
-        rid: [osx-arm64, osx-x64]
     env:
       # Secrets cannot be read from a step `if`, so expose them as environment
       # variables first. Without them the script ad-hoc signs the bundle and
@@ -139,19 +134,20 @@ jobs:
             $(security list-keychains -d user | tr -d '"')
           rm -f "$RUNNER_TEMP/certificate.p12"
 
-      # The same script you can run locally, so the two cannot drift.
-      - name: Build the bundle
-        run: ./scripts/build-macos-app.sh "${{ matrix.rid }}"
+      # The same script you can run locally, so the two cannot drift. It builds
+      # a universal bundle, so one archive covers Intel and Apple Silicon.
+      - name: Build the universal bundle
+        run: ./scripts/build-macos-app.sh
 
       - name: Package the bundle
         run: >
           ditto -c -k --keepParent dist/Ohrbob.app
-          "dist/Ohrbob-${{ needs.version.outputs.value }}-${{ matrix.rid }}.zip"
+          "dist/Ohrbob-${{ needs.version.outputs.value }}-universal.zip"
 
       - name: Upload the bundle
         uses: actions/upload-artifact@v7
         with:
-          name: macos-${{ matrix.rid }}
+          name: macos-app
           path: dist/Ohrbob-*.zip
           if-no-files-found: error
 

@@ -89,14 +89,23 @@ dotnet test Ohrbob.App.Tests/Ohrbob.App.Tests.csproj
 `scripts/build-macos-app.sh` publishes a self-contained bundle to `dist/Ohrbob.app`:
 
 ```bash
-./scripts/build-macos-app.sh            # Apple Silicon (osx-arm64)
-./scripts/build-macos-app.sh osx-x64    # Intel Mac
+./scripts/build-macos-app.sh             # Universal (Apple Silicon + Intel)
+./scripts/build-macos-app.sh osx-arm64   # Apple Silicon only
+./scripts/build-macos-app.sh osx-x64     # Intel only
 ```
 
+The default run publishes both RIDs and merges every Mach-O file with `lipo`,
+so one bundle runs natively on either architecture. The thin variants are
+smaller and useful while developing on one machine.
+
 It must run on macOS, because producing the Mach-O executable needs the Apple
-toolchain. The bundle is ad-hoc signed by default: that is enough to start it
-locally (Apple Silicon refuses to run unsigned code at all), but Gatekeeper
-still rejects it on other machines.
+toolchain. The bundle's `AppIcon.icns` fills Apple's 1024 px icon grid, which
+lets macOS 26 apply its Liquid Glass mask instead of insetting the artwork on a
+grey tile. Older releases use the same icon as-is.
+
+The bundle is ad-hoc signed by default: that is enough to start it locally
+(Apple Silicon refuses to run unsigned code at all), but Gatekeeper still
+rejects it on other machines.
 
 For a distributable build, export a Developer ID identity and the notarization
 credentials:

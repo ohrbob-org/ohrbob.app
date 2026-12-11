@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 
@@ -31,6 +33,29 @@ public class MacOsBundleTests
         using (var stream = File.OpenRead(iconFile))
             Assert.That(stream.Read(header, 0, header.Length), Is.EqualTo(header.Length));
         Assert.That(System.Text.Encoding.ASCII.GetString(header), Is.EqualTo("icns"));
+
+        // The artwork must reach the edges of the 1024 px canvas. macOS 26
+        // treats a large transparent margin as a shaped icon and insets it on
+        // a grey tile, so make sure the 1024 px representation is present.
+        var has1024 = false;
+        using (var stream = File.OpenRead(iconFile))
+        using (var reader = new BinaryReader(stream))
+        {
+            reader.ReadBytes(4);
+            BinaryPrimitives.ReadUInt32BigEndian(reader.ReadBytes(4));
+            while (stream.Position + 8 <= stream.Length)
+            {
+                var type = Encoding.ASCII.GetString(reader.ReadBytes(4));
+                var length = BinaryPrimitives.ReadUInt32BigEndian(reader.ReadBytes(4));
+                if (type == "ic10")
+                    has1024 = true;
+                if (length < 8)
+                    break;
+                stream.Seek(length - 8, SeekOrigin.Current);
+            }
+        }
+        Assert.That(has1024, Is.True,
+            "the icon must contain its 1024 px representation");
     }
 
     [Test]
@@ -41,5 +66,19 @@ public class MacOsBundleTests
         Assert.That(script, Does.Contain(
             "Contents/Resources/AppIcon.icns"),
             "the icon must end up next to Info.plist in the built bundle");
+    }
+
+    [Test]
+    public void MacOs_DefaultBuildIsUniversal()
+    {
+        var script = File.ReadAllText(RepoFile("scripts/build-macos-app.sh"));
+
+        Assert.That(script, Does.Contain("TARGET=\"${1:-universal}\""),
+            "an argument-free build must produce the universal bundle");
+        Assert.That(script, Does.Contain("osx-arm64"));
+        Assert.That(script, Does.Contain("osx-x64"));
+        Assert.That(script, Does.Contain("lipo -create"),
+            "the two architecture slices must be merged");
+        Assert.That(script, Does.Contain("merge_universal_publish"));
     }
 }
