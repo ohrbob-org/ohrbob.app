@@ -184,6 +184,40 @@ public class MainViewModelTests
     }
 
     [Test]
+    public async Task PollStatus_ExposesTheProfilePortraitUrl()
+    {
+        var config = new ConfigService(_tempConfigPath);
+        var handler = new StatusHttpHandler(
+            "{\"profileName\":\"Kai\",\"profilePortraitUrl\":\"https://example.com/images/portraits/kai.webp\"}");
+        var vm = new MainViewModel(config, new OhrbobClient(config, handler), null, new TestAudioPlayer(), a => a());
+        config.Save("https://example.com", "token");
+        vm.IsConnected = true;
+
+        await vm.PollStatusAsync();
+
+        Assert.That(vm.ProfilePortraitUrl,
+            Is.EqualTo("https://example.com/images/portraits/kai.webp"));
+        Assert.That(vm.HasProfilePortrait, Is.True);
+    }
+
+    [Test]
+    public async Task PollStatus_WithoutAPortrait_KeepsTheInitialFallback()
+    {
+        var config = new ConfigService(_tempConfigPath);
+        var handler = new StatusHttpHandler("{\"profileName\":\"Kai\"}");
+        var vm = new MainViewModel(config, new OhrbobClient(config, handler), null, new TestAudioPlayer(), a => a());
+        config.Save("https://example.com", "token");
+        vm.IsConnected = true;
+        vm.ProfilePortraitUrl = "https://example.com/images/portraits/stale.webp";
+
+        await vm.PollStatusAsync();
+
+        Assert.That(vm.ProfilePortraitUrl, Is.Empty,
+            "a portrait that is no longer reported must not linger");
+        Assert.That(vm.HasProfilePortrait, Is.False);
+    }
+
+    [Test]
     public async Task PollStatus_AdoptsServerPlayheadWhenEpisodeChanged()
     {
         var config = new ConfigService(_tempConfigPath);

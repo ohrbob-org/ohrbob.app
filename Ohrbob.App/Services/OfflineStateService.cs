@@ -78,6 +78,7 @@ public class OfflineStateService
             ActiveStationId = snapshot.ActiveStationId,
             ProfileName = snapshot.ProfileName,
             ProfileColor = snapshot.ProfileColor,
+            ProfilePortraitUrl = snapshot.ProfilePortraitUrl,
             Stations = snapshot.Stations,
             StationStates = states
         };

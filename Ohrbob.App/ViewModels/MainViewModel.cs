@@ -230,6 +230,12 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ProfileColorHex))]
     private string _profileColor = "";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProfilePortrait))]
+    private string _profilePortraitUrl = "";
+
+    public bool HasProfilePortrait => !string.IsNullOrWhiteSpace(ProfilePortraitUrl);
+
     public string ProfileInitial => ProfileColors.Initial(ProfileName);
 
     public string ProfileColorHex => ProfileColors.Resolve(ProfileColor, ProfileName);
@@ -1386,6 +1392,7 @@ public partial class MainViewModel : ViewModelBase
         CurrentEpisodeId = "";
         ProfileName = "";
         ProfileColor = "";
+        ProfilePortraitUrl = "";
         CurrentEpisodeTitle = "No Track Selected";
         CurrentEpisodeDescription = "Please choose a station to start listening.";
         CurrentEpisodeCoverUrl = null;
@@ -1657,6 +1664,11 @@ public partial class MainViewModel : ViewModelBase
 
                 if (TryGetJsonProperty(status, "profileColor", out var profileColorProp))
                     ProfileColor = profileColorProp.GetString() ?? "";
+
+                ProfilePortraitUrl = TryGetJsonProperty(status, "profilePortraitUrl", out var portraitProp) &&
+                                     portraitProp.ValueKind == JsonValueKind.String
+                    ? portraitProp.GetString() ?? ""
+                    : "";
 
                 if (TryGetJsonProperty(status, "stationId", out var stationIdProp))
                 {
@@ -2011,6 +2023,7 @@ public partial class MainViewModel : ViewModelBase
 
             ProfileName = snapshot.ProfileName ?? "";
             ProfileColor = snapshot.ProfileColor ?? "";
+            ProfilePortraitUrl = snapshot.ProfilePortraitUrl ?? "";
             SelectedStation = Stations.FirstOrDefault(s => s.Station?.Id == snapshot.ActiveStationId)
                 ?? Stations.FirstOrDefault();
 
@@ -2181,6 +2194,7 @@ public partial class MainViewModel : ViewModelBase
         snapshot.ActiveStationId = stationId;
         snapshot.ProfileName = ProfileName;
         snapshot.ProfileColor = ProfileColor;
+        snapshot.ProfilePortraitUrl = ProfilePortraitUrl;
 
         // Preserve stations that still have downloaded content even when the server
         // temporarily returns an empty list, so offline selection stays usable.
