@@ -25,8 +25,9 @@ public sealed class AppleNetworkMonitor : NetworkMonitorBase
         if (_monitor is null)
         {
             _monitor = new NWPathMonitor();
-            _monitor.SetUpdatedHandler(OnPathUpdated);
-            _monitor.Start(DispatchQueue.DefaultGlobalQueue);
+            _monitor.SnapshotHandler = OnPathUpdated;
+            _monitor.SetQueue(DispatchQueue.DefaultGlobalQueue);
+            _monitor.Start();
         }
 
         Update(_monitor.CurrentPath.Status == NWPathStatus.Satisfied);

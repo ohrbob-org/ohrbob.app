@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AVFoundation;
+using CoreFoundation;
 using Foundation;
 using UIKit;
 using Ohrbob.App.Services;
@@ -15,10 +16,10 @@ public sealed class IosQrScanner : IQrScanner
 
     public async Task<string?> ScanAsync(CancellationToken cancellationToken = default)
     {
-        var status = AVCaptureDevice.GetAuthorizationStatus(AVMediaTypes.Video);
+        var status = AVCaptureDevice.GetAuthorizationStatus(AVAuthorizationMediaType.Video);
         if (status == AVAuthorizationStatus.NotDetermined)
         {
-            if (!await AVCaptureDevice.RequestAccessForMediaTypeAsync(AVMediaTypes.Video))
+            if (!await AVCaptureDevice.RequestAccessForMediaTypeAsync(AVAuthorizationMediaType.Video))
                 return null;
         }
         else if (status != AVAuthorizationStatus.Authorized)
@@ -99,7 +100,7 @@ public sealed class QrScannerViewController : UIViewController
         if (!_session.CanAddOutput(output)) return false;
         _session.AddOutput(output);
         output.SetDelegate(_delegate, DispatchQueue.MainQueue);
-        output.MetadataObjectTypes = new[] { AVMetadataObjectType.QRCode };
+        output.MetadataObjectTypes = AVMetadataObjectType.QRCode;
         return true;
     }
 
