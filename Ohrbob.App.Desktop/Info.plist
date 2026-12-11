@@ -18,7 +18,8 @@
 	<string>Ohrbob.App.Desktop</string>
 	<!-- Without CFBundleIconFile, Finder and the Dock fall back to the generic
 	     application icon. The .icns is copied into Contents/Resources by
-	     scripts/build-macos-app.sh. -->
+	     scripts/build-macos-app.sh. Its artwork fills Apple's 1024 grid so
+	     macOS 26 can apply the Liquid Glass mask without a grey inset. -->
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
