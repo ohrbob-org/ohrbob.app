@@ -4,6 +4,14 @@
     <TargetFramework>net10.0-ios</TargetFramework>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
+    <AppIcon>AppIcon</AppIcon>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <!-- SoundFlow passes managed delegates to miniaudio as native callbacks.
+         Mono AOT cannot generate those native-to-managed wrappers without
+         interpreter support, so Debug device builds include the interpreter. -->
+    <UseInterpreter>true</UseInterpreter>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,4 +21,14 @@
   <ItemGroup>
     <ProjectReference Include="..\Ohrbob.App\Ohrbob.App.csproj" />
   </ItemGroup>
+
+  <!-- SoundFlow's iOS DllImport resolver looks for the native framework at
+       <AppDir>/runtimes/ios-arm64/native/miniaudio.framework/miniaudio.
+       The .NET iOS SDK publishes the framework under Frameworks/, so point the
+       expected path at the same framework with a bundle-relative symlink. This
+       keeps a single loaded copy (no duplicate Objective-C classes). -->
+  <Target Name="_LinkMiniaudioRuntimeLayout" AfterTargets="_CreateAppBundle" BeforeTargets="_CollectCodesigningData">
+    <MakeDir Directories="$(_AppBundlePath)runtimes/ios-arm64/native" />
+    <Exec Command="ln -sfn ../../../Frameworks/miniaudio.framework &quot;$(_AppBundlePath)runtimes/ios-arm64/native/miniaudio.framework&quot;" />
+  </Target>
 </Project>

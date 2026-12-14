@@ -26,7 +26,9 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Log.Information("Application framework initialization completed ({Lifetime})", ApplicationLifetime?.GetType().Name);
         var viewModel = SharedViewModel ??= new MainViewModel();
+        Log.Information("View model constructed");
 
         // The application menu (App.axaml) binds to the same view model as the
         // window, so its commands and IsEnabled state stay in sync.
@@ -56,9 +58,11 @@ public partial class App : Application
             {
                 DataContext = viewModel,
             };
+            Log.Information("Main view attached");
         }
 
         base.OnFrameworkInitializationCompleted();
+        Log.Information("Application initialization finished");
     }
 
     private void OnAboutClick(object? sender, EventArgs e)

@@ -5,12 +5,12 @@
 	<key>CFBundleDisplayName</key>
 	<string>Ohrbob.App</string>
 	<key>CFBundleIdentifier</key>
-	<string>companyName.Ohrbob.App</string>
+	<string>org.ohrbob.app</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>companyName.Ohrbob.App</string>
+			<string>org.ohrbob.app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>ohrbob</string>
@@ -32,8 +32,6 @@
 			<key>UIWindowSceneSessionRoleApplication</key>
 			<array>
 				<dict>
-					<key>UISceneConfigurationName</key>
-					<string>Default Configuration</string>
 					<key>UISceneDelegateClassName</key>
 					<string>Avalonia_iOS_AvaloniaSceneDelegate</string>
 				</dict>
