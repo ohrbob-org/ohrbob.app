@@ -30,7 +30,7 @@ public sealed class AppleNetworkMonitor : NetworkMonitorBase
             _monitor.Start();
         }
 
-        Update(_monitor.CurrentPath.Status == NWPathStatus.Satisfied);
+        Update(_monitor.CurrentPath?.Status == NWPathStatus.Satisfied);
     }
 
     protected override void OnStopWatching()
@@ -39,7 +39,7 @@ public sealed class AppleNetworkMonitor : NetworkMonitorBase
     }
 
     protected override bool ProbeIsOnline()
-        => _monitor?.CurrentPath.Status == NWPathStatus.Satisfied;
+        => _monitor?.CurrentPath?.Status == NWPathStatus.Satisfied;
 
     private void OnPathUpdated(NWPath path)
     {

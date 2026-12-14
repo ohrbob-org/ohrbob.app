@@ -102,7 +102,9 @@
                     Background="{StaticResource MetroVioletBrush}" Opacity="0.12" />
         </Canvas>
 
-        <Grid RowDefinitions="Auto,*,Auto" Margin="0">
+        <!-- Background stays full-bleed; the content grid is inset to the safe
+             area in code so the gradient reaches behind the system bars. -->
+        <Grid x:Name="OnboardingContent" RowDefinitions="Auto,*,Auto" Margin="0">
             <Grid x:Name="OnboardingHeader" Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                     <Image x:Name="OnboardingLogo" Source="../Assets/ohrbob-logo.png"

@@ -1,3 +1,5 @@
+using System;
+using AVFoundation;
 using Foundation;
 using UIKit;
 using Avalonia;
@@ -6,6 +8,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.iOS;
 using Avalonia.Media;
 using Ohrbob.App.Services;
+using Serilog;
 
 namespace Ohrbob.App.iOS;
 
@@ -19,6 +22,16 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
 {
     public AppDelegate()
     {
+        Log.Information("AppDelegate created");
+#pragma warning disable IL2026, IL2059 // Native is internal to SoundFlow but must be initialized eagerly.
+        // SoundFlow registers its DllImport resolver in this static constructor.
+        // Mono AOT does not run it before the first P/Invoke on device, so run it
+        // explicitly before any playback can touch the native library.
+        var soundFlowNative = typeof(SoundFlow.Backends.MiniAudio.MiniAudioEngine).Assembly
+            .GetType("SoundFlow.Backends.MiniAudio.Native", throwOnError: true)!;
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(soundFlowNative.TypeHandle);
+#pragma warning restore IL2026, IL2059
+        ConfigureAudioSession();
         NetworkMonitorProvider.Current = new AppleNetworkMonitor();
         QrScannerProvider.Current = new IosQrScanner();
 
@@ -28,6 +41,32 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
         // here covers cold and warm starts without needing the (non-virtual)
         // OpenUrl override on AvaloniaAppDelegate.
         ((IAvaloniaAppDelegate)this).Activated += OnActivated;
+    }
+
+    /// <summary>
+    /// The default audio session category is silenced by the ring switch and
+    /// does not keep playback alive in the background. Playback is a media
+    /// app, so opt into the Playback category and activate the session.
+    /// </summary>
+    private static void ConfigureAudioSession()
+    {
+        try
+        {
+            var session = AVAudioSession.SharedInstance();
+            var error = session.SetCategory(AVAudioSessionCategory.Playback);
+            if (error is not null)
+                Log.Warning("Could not set audio session category: {Message}", error.LocalizedDescription);
+
+            error = session.SetActive(true);
+            if (error is not null)
+                Log.Warning("Could not activate audio session: {Message}", error.LocalizedDescription);
+            else
+                Log.Information("Audio session configured for playback");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not configure audio session");
+        }
     }
 
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)

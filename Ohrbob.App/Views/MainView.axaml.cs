@@ -24,7 +24,9 @@ public partial class MainView : UserControl
 
     public MainView()
     {
+        Serilog.Log.Debug("MainView constructor");
         InitializeComponent();
+        Serilog.Log.Debug("MainView InitializeComponent finished");
 
         Loaded += OnLoaded;
         AttachedToVisualTree += OnAttachedToVisualTree;
@@ -76,6 +78,7 @@ public partial class MainView : UserControl
 
     private void OnLoaded(object? sender, RoutedEventArgs e)
     {
+        Serilog.Log.Debug("MainView loaded (bounds {Bounds})", Bounds);
         // The view can be detached and reattached when the app resumes from the
         // background; restore the view-model subscription if that happened.
         if (!_isSubscribed)
@@ -83,9 +86,9 @@ public partial class MainView : UserControl
 
         _topLevel = TopLevel.GetTopLevel(this);
 
-        // Ask the platform for an edge-to-edge surface so the player can paint
-        // behind the status and navigation bars. The non-player screens still
-        // get the automatic safe-area padding.
+        // Ask the platform for an edge-to-edge surface so onboarding and the
+        // player can paint behind the status and navigation bars. Other screens
+        // get the automatic safe-area padding (see SafeAreaPolicy).
         if (_topLevel?.InsetsManager is { } insets)
             insets.DisplayEdgeToEdgePreference = true;
 
@@ -102,16 +105,15 @@ public partial class MainView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.IsNowPlayingOpen))
+        if (e.PropertyName is nameof(MainViewModel.IsNowPlayingOpen) or nameof(MainViewModel.IsConnected))
             ApplyPlayerSafeArea();
     }
 
     private void ApplyPlayerSafeArea()
     {
-        // The now-playing layer is immersive: its cover art and transport deck
-        // reach the physical screen edges. Onboarding and the station grid keep
-        // the automatic inset so controls never sit under the system bars.
-        var immersive = _viewModel?.IsNowPlayingOpen == true;
-        TopLevel.SetAutoSafeAreaPadding(this, !immersive);
+        var useAutoPadding = SafeAreaPolicy.UseTopLevelAutoPadding(
+            _viewModel?.IsConnected == true,
+            _viewModel?.IsNowPlayingOpen == true);
+        TopLevel.SetAutoSafeAreaPadding(this, useAutoPadding);
     }
 }
