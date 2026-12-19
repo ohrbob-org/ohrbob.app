@@ -17,6 +17,11 @@ using Ohrbob.App.Services;
 
 namespace Ohrbob.App.Desktop;
 
+internal interface ICameraAccess
+{
+    Task<bool> EnsureAccessAsync(CancellationToken cancellationToken = default);
+}
+
 /// <summary>Live webcam QR scanner for desktop platforms.</summary>
 public sealed class DesktopQrScanner : IQrScanner
 {
@@ -46,7 +51,13 @@ public sealed class DesktopQrScanner : IQrScanner
 
 public sealed class QrScannerWindow : Window
 {
+    private const string DefaultStatus = "Point the camera at the QR code";
+    private const string WaitingForPermissionStatus = "Waiting for camera permission…";
+    private const string PermissionDeniedStatus =
+        "Camera access is denied. Allow camera access in System Settings.";
+
     private readonly TaskCompletionSource<string?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly ICameraAccess _cameraAccess;
     private readonly Image _preview;
     private readonly TextBlock _status;
     private readonly CancellationTokenSource _cts = new();
@@ -54,8 +65,16 @@ public sealed class QrScannerWindow : Window
 
     public Task<string?> Result => _result.Task;
 
-    public QrScannerWindow()
+    internal string StatusText => _status.Text ?? string.Empty;
+
+    public QrScannerWindow() : this(new MacCameraAccess())
     {
+    }
+
+    internal QrScannerWindow(ICameraAccess cameraAccess)
+    {
+        _cameraAccess = cameraAccess;
+
         Title = "Scan QR code";
         Width = 520;
         Height = 460;
@@ -65,7 +84,7 @@ public sealed class QrScannerWindow : Window
         _preview = new Image { Stretch = Stretch.Uniform };
         _status = new TextBlock
         {
-            Text = "Point the camera at the QR code",
+            Text = DefaultStatus,
             Foreground = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(12)
@@ -123,6 +142,18 @@ public sealed class QrScannerWindow : Window
     {
         try
         {
+            var access = _cameraAccess.EnsureAccessAsync(token);
+            if (!access.IsCompleted)
+                _status.Text = WaitingForPermissionStatus;
+
+            if (!await access)
+            {
+                _status.Text = PermissionDeniedStatus;
+                return;
+            }
+
+            _status.Text = DefaultStatus;
+
             await Task.Run(() =>
             {
                 using var capture = new VideoCapture(0);
