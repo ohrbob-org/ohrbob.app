@@ -69,4 +69,12 @@ public class PlatformManifestTests
                 Path.GetFileName(icon) + " must not have an opaque background");
         }
     }
+
+    [Test]
+    public void MacOs_HasCameraUsageDescription()
+    {
+        var plist = File.ReadAllText(RepoFile("Ohrbob.App.Desktop/Info.plist"));
+
+        Assert.That(plist, Does.Contain("NSCameraUsageDescription"));
+    }
 }
