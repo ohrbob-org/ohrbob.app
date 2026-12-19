@@ -8,6 +8,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.iOS;
 using Avalonia.Media;
 using Ohrbob.App.Services;
+using Ohrbob.App.Services.Media;
 using Serilog;
 
 namespace Ohrbob.App.iOS;
@@ -23,17 +24,11 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
     public AppDelegate()
     {
         Log.Information("AppDelegate created");
-#pragma warning disable IL2026, IL2059 // Native is internal to SoundFlow but must be initialized eagerly.
-        // SoundFlow registers its DllImport resolver in this static constructor.
-        // Mono AOT does not run it before the first P/Invoke on device, so run it
-        // explicitly before any playback can touch the native library.
-        var soundFlowNative = typeof(SoundFlow.Backends.MiniAudio.MiniAudioEngine).Assembly
-            .GetType("SoundFlow.Backends.MiniAudio.Native", throwOnError: true)!;
-        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(soundFlowNative.TypeHandle);
-#pragma warning restore IL2026, IL2059
         ConfigureAudioSession();
+        AudioPlayerHost.Factory = () => new AvPlayerAudioPlayer();
         NetworkMonitorProvider.Current = new AppleNetworkMonitor();
         QrScannerProvider.Current = new IosQrScanner();
+        MediaSessionHost.Factory = () => new IosMediaSession();
 
         // Avalonia funnels deep links from both the app-delegate callback
         // (`application:openURL:options:`) and the iOS 13+ scene callback

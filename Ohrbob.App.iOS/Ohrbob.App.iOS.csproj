@@ -7,28 +7,17 @@
     <AppIcon>AppIcon</AppIcon>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <!-- SoundFlow passes managed delegates to miniaudio as native callbacks.
-         Mono AOT cannot generate those native-to-managed wrappers without
-         interpreter support, so Debug device builds include the interpreter. -->
-    <UseInterpreter>true</UseInterpreter>
-  </PropertyGroup>
-
   <ItemGroup>
     <PackageReference Include="Avalonia.iOS" Version="12.1.4" />
+    <!-- iOS plays through AVPlayer; keep SoundFlow's managed types available to
+         the shared core but do not bundle/link its native miniaudio framework. -->
+    <PackageReference Include="SoundFlow" Version="1.4.1" ExcludeAssets="native" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Ohrbob.App\Ohrbob.App.csproj" />
+    <!-- _CompileAppManifest only hashes its generated input list, so include
+         Info.plist itself to regenerate the compiled manifest when edited. -->
+    <_CompileAppManifestInputFile Include="$(MSBuildProjectDirectory)/Info.plist" />
   </ItemGroup>
-
-  <!-- SoundFlow's iOS DllImport resolver looks for the native framework at
-       <AppDir>/runtimes/ios-arm64/native/miniaudio.framework/miniaudio.
-       The .NET iOS SDK publishes the framework under Frameworks/, so point the
-       expected path at the same framework with a bundle-relative symlink. This
-       keeps a single loaded copy (no duplicate Objective-C classes). -->
-  <Target Name="_LinkMiniaudioRuntimeLayout" AfterTargets="_CreateAppBundle" BeforeTargets="_CollectCodesigningData">
-    <MakeDir Directories="$(_AppBundlePath)runtimes/ios-arm64/native" />
-    <Exec Command="ln -sfn ../../../Frameworks/miniaudio.framework &quot;$(_AppBundlePath)runtimes/ios-arm64/native/miniaudio.framework&quot;" />
-  </Target>
 </Project>

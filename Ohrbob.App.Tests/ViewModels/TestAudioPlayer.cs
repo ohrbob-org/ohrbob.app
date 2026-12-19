@@ -12,6 +12,7 @@ internal sealed class TestAudioPlayer : IAudioPlayer
     public int DurationSeconds { get; private set; }
     public string? CurrentUrl { get; private set; }
     public int LoadCount { get; private set; }
+    public int SeekCount { get; private set; }
     public float Volume { get; set; } = 1f;
 
     public Task Load(string url)
@@ -37,7 +38,11 @@ internal sealed class TestAudioPlayer : IAudioPlayer
 
     public void Stop() => IsPlaying = false;
 
-    public void Seek(int positionSeconds) => PositionSeconds = positionSeconds;
+    public void Seek(int positionSeconds)
+    {
+        SeekCount++;
+        PositionSeconds = positionSeconds;
+    }
 
     public event EventHandler<int>? PositionChanged;
     public event EventHandler<int>? DurationChanged;

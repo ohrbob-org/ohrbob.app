@@ -70,7 +70,32 @@ public partial class NowPlayingView : UserControl
         NowPlayingDetailsScroll.AddHandler(
             PointerWheelChangedEvent, OnDetailsWheel,
             RoutingStrategies.Tunnel, handledEventsToo: true);
+
+        // Coalesce scrubbing into one seek on release instead of seeking the
+        // decoder on every pointer tick while the thumb is dragged.
+        ProgressSlider.AddHandler(
+            PointerPressedEvent, OnProgressPointerPressed,
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        ProgressSlider.AddHandler(
+            PointerReleasedEvent, OnProgressPointerReleased,
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        ProgressSlider.AddHandler(
+            PointerCaptureLostEvent, OnProgressPointerCaptureLost,
+            RoutingStrategies.Tunnel, handledEventsToo: true);
     }
+
+    private void OnProgressPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(ProgressSlider);
+        if (e.Pointer.Type != PointerType.Touch && !point.Properties.IsLeftButtonPressed) return;
+        _viewModel?.BeginScrub();
+    }
+
+    private void OnProgressPointerReleased(object? sender, PointerReleasedEventArgs e) =>
+        _viewModel?.EndScrub();
+
+    private void OnProgressPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e) =>
+        _viewModel?.EndScrub();
 
     private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
@@ -102,6 +127,7 @@ public partial class NowPlayingView : UserControl
     {
         if (ReferenceEquals(_viewModel, viewModel)) return;
 
+        _viewModel?.EndScrub();
         if (_viewModel is not null)
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
@@ -132,6 +158,7 @@ public partial class NowPlayingView : UserControl
 
     private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
+        _viewModel?.EndScrub();
         BindViewModel(null);
 
         if (_topLevel is not null)

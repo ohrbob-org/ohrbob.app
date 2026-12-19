@@ -1,10 +1,12 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.NUnit;
+using Avalonia.VisualTree;
 using NUnit.Framework;
 using Ohrbob.App.Services;
 using Ohrbob.App.Tests.ViewModels;
@@ -89,6 +91,31 @@ public class OnboardingConnectTests
         Assert.That(serverUrlBox.IsEffectivelyVisible, Is.False, "the server URL box should stay hidden until Advanced is chosen");
         Assert.That(tokenBox.IsEffectivelyVisible, Is.False, "the token box should stay hidden until Advanced is chosen");
 
+        window.Close();
+    }
+
+    [AvaloniaTest]
+    public void AdvancedInput_Focused_StaysDarkWithLightText()
+    {
+        var (window, view, vm) = ShowOnboarding();
+        window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+        vm.IsAdvancedMode = true;
+        window.UpdateLayout();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var box = view.FindControl<TextBox>("ServerUrlTextBox")!;
+        box.Focus();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var border = box.GetVisualDescendants().OfType<Border>()
+            .FirstOrDefault(b => b.Name == "PART_BorderElement");
+        Assert.That(border, Is.Not.Null);
+        var background = ((Avalonia.Media.ISolidColorBrush)border!.Background!).Color;
+        Assert.That(background, Is.Not.EqualTo(Avalonia.Media.Color.Parse("#FFF4D8")),
+            "the onboarding field must not use the light-theme yellow focus background");
+
+        var foreground = ((Avalonia.Media.ISolidColorBrush)box.Foreground!).Color;
+        Assert.That(foreground, Is.EqualTo(Avalonia.Media.Colors.White));
         window.Close();
     }
 

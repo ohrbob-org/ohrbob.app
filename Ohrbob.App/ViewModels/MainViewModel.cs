@@ -72,6 +72,7 @@ public partial class MainViewModel : ViewModelBase
     private DateTime _lastRefreshAt = DateTime.MinValue;
     private static readonly TimeSpan RefreshCooldown = TimeSpan.FromSeconds(10);
     private bool _isUpdatingPositionFromPlayer;
+    private bool _isScrubbing;
     private bool _isUpdatingStateFromPlayer;
     private double? _currentStartMarkerSeconds;
     private double? _currentEndMarkerOffsetSeconds;
@@ -691,6 +692,11 @@ public partial class MainViewModel : ViewModelBase
     {
         _dispatch(() =>
         {
+            // The user is dragging the progress slider: the timer's position must
+            // not pull the thumb away from the scrub target.
+            if (_isScrubbing)
+                return;
+
             _isUpdatingPositionFromPlayer = true;
             try
             {
@@ -703,6 +709,43 @@ public partial class MainViewModel : ViewModelBase
 
             TryAdvancePastEndMarker();
         });
+    }
+
+    /// <summary>
+    /// Pauses player-position updates while the progress slider is dragged so the
+    /// UI does not seek on every pointer tick.
+    /// </summary>
+    public void BeginScrub() => _isScrubbing = true;
+
+    /// <summary>
+    /// Commits a single seek at the slider's final position after a drag.
+    /// </summary>
+    public void EndScrub()
+    {
+        if (!_isScrubbing)
+            return;
+
+        _isScrubbing = false;
+        ApplyUserSeek(PositionSeconds);
+    }
+
+    private void ApplyUserSeek(int value)
+    {
+        try
+        {
+            if (Math.Abs(_player.PositionSeconds - value) > 2)
+            {
+                _player.Seek(value);
+            }
+        }
+        catch
+        {
+            // Ignore player exceptions
+        }
+
+        SaveOfflineSnapshotIfChanged();
+        if (!IsPlaying)
+            _ = SyncProgressAsync(allowPaused: true);
     }
 
     private void OnPlayerOnDurationChanged(object? s, int dur)
@@ -890,28 +933,10 @@ public partial class MainViewModel : ViewModelBase
         PositionText = FormatTime(value);
         SeekMaximum = Math.Max(DurationSeconds, value);
 
-        if (!_isUpdatingPositionFromPlayer)
-        {
-            try
-            {
-                if (Math.Abs(_player.PositionSeconds - value) > 2)
-                {
-                    _player.Seek(value);
-                }
-            }
-            catch
-            {
-                // Ignore player exceptions
-            }
-        }
+        if (!_isUpdatingPositionFromPlayer && !_isScrubbing)
+            ApplyUserSeek(value);
 
         _lastSyncedPosition = value;
-
-        if (!_isUpdatingPositionFromPlayer && !IsPlaying)
-        {
-            SaveOfflineSnapshotIfChanged();
-            _ = SyncProgressAsync(allowPaused: true);
-        }
     }
 
     private async Task LoadAudioUrlAsync(string url)

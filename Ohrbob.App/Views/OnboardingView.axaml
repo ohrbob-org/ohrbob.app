@@ -26,6 +26,29 @@
             <Setter Property="Padding" Value="10,10" />
             <Setter Property="FontSize" Value="13" />
         </Style>
+        <Style Selector="TextBox.onboardingField:pointerover">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="TextBox.onboardingField:focus">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <!-- The Fluent template paints the focused/hovered border from the
+             light/dark TextControl* theme resources (#FFF4D8 in light mode).
+             Onboarding is always a dark surface, so pin the inner border to a
+             translucent white surface or focused input becomes white-on-yellow. -->
+        <Style Selector="TextBox.onboardingField /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#40FFFFFF" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+        </Style>
+        <Style Selector="TextBox.onboardingField:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#24FFFFFF" />
+            <Setter Property="BorderBrush" Value="#66FFFFFF" />
+        </Style>
+        <Style Selector="TextBox.onboardingField:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#24FFFFFF" />
+            <Setter Property="BorderBrush" Value="#CCFFFFFF" />
+        </Style>
 
         <!-- Layout gutters live in styles so the narrow container query can
              tighten them; local values would win over the query. -->
