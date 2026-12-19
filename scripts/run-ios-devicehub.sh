@@ -158,7 +158,11 @@ esac
 
 if [ "$BUILD" = "1" ]; then
     echo "=> Building the iOS simulator app (${RID})..."
-    dotnet build "$PROJECT" -c Debug -p:RuntimeIdentifier="$RID"
+    # The simulator runtime dylibs carry secure timestamps; allow replacement
+    # signatures without requiring the timestamp server (whose clock check can
+    # fail on a clean build).
+    dotnet build "$PROJECT" -c Debug -p:RuntimeIdentifier="$RID" \
+        -p:CodesignExtraArgs="--timestamp=none"
 fi
 
 APP_DIR="$DIR/Ohrbob.App.iOS/bin/Debug/$TFM/$RID"

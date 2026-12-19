@@ -32,6 +32,24 @@ public class PlatformManifestTests
     }
 
     [Test]
+    public void Ios_LauncherName_IsBranded()
+    {
+        var plist = File.ReadAllText(RepoFile("Ohrbob.App.iOS/Info.plist"));
+
+        Assert.That(plist, Does.Contain("<key>CFBundleDisplayName</key>\n\t<string>ohrbob</string>"));
+        Assert.That(plist, Does.Not.Contain("Ohrbob.App</string>"));
+    }
+
+    [Test]
+    public void Ios_HasBackgroundAudioMode()
+    {
+        var plist = File.ReadAllText(RepoFile("Ohrbob.App.iOS/Info.plist"));
+
+        Assert.That(plist, Does.Contain("<key>UIBackgroundModes</key>"));
+        Assert.That(plist, Does.Contain("<string>audio</string>"));
+    }
+
+    [Test]
     public void Ios_SceneConfiguration_IsUnnamed()
     {
         var plist = File.ReadAllText(RepoFile("Ohrbob.App.iOS/Info.plist"));

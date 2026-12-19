@@ -104,6 +104,40 @@ public class MainViewModelTests
     }
 
     [Test]
+    public void Scrubbing_SeeksOnceOnReleaseAndIgnoresTimerTicks()
+    {
+        var config = new ConfigService(_tempConfigPath);
+        var player = new TestAudioPlayer();
+        var vm = new MainViewModel(config, new OhrbobClient(config, new FakeHttpMessageHandler()),
+            null, player, a => a(), offlineState: new OfflineStateService(_tempOfflinePath));
+        player.RaiseDuration(300);
+        vm.PositionSeconds = 100;
+        Assert.That(player.SeekCount, Is.EqualTo(1));
+
+        vm.BeginScrub();
+        vm.PositionSeconds = 130;
+        vm.PositionSeconds = 160;
+        vm.PositionSeconds = 200;
+
+        Assert.That(player.SeekCount, Is.EqualTo(1),
+            "dragging the slider must not seek the decoder on every pointer tick");
+        Assert.That(vm.PositionSeconds, Is.EqualTo(200));
+
+        player.RaisePosition(105);
+        Assert.That(vm.PositionSeconds, Is.EqualTo(200),
+            "player timer ticks must not pull the thumb away during a drag");
+
+        vm.EndScrub();
+        Assert.That(player.SeekCount, Is.EqualTo(2),
+            "releasing the slider should commit one seek");
+        Assert.That(player.PositionSeconds, Is.EqualTo(200));
+
+        player.RaisePosition(201);
+        Assert.That(vm.PositionSeconds, Is.EqualTo(201),
+            "player updates resume after the drag");
+    }
+
+    [Test]
     public void PlaybackControls_RequireAConnectedStation()
     {
         var config = new ConfigService(_tempConfigPath);
